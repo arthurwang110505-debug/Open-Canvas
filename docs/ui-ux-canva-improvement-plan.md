@@ -479,3 +479,57 @@ Curved/warped text, GIF export, cloud photo search, AI generation, and realtime 
 ### Still open
 
 The mobile rail still scrolls horizontally with all ten tabs; the reduction in destinations it calls for is a navigation change rather than a styling one. Document surfaces — page thumbnails, template and share previews, Present mode — stay light on purpose: the app's theme must not repaint someone's artwork. Cloud photo search, AI generation, and realtime collaboration remain out of scope. Native `canvas`-dependent PNG/PDF runtime verification remains separate from the passing SVG/browser checks because the optional native dependency could not be built in this sandbox.
+
+## Twelfth sprint — content depth: photos 10 → 40 and an Illustrations library (2026-12-11)
+
+### What shipped
+
+- **Photo library 10 → 40.** Three content batches, every image made for the project and
+  dedicated to CC0 like the original ten: food (avocado toast, latte art, berries, citrus,
+  chocolate cake), life and work (desk workspace, notebook, typing hands, cozy and minimal
+  interiors, white sneakers), animals and plants (golden retriever, orange cat, monstera,
+  cherry blossom, succulents), landscapes and weather (mountain valley, autumn path, flower
+  meadow, sunset sky, fluffy clouds, seaside pier, rain on window, starry night), city
+  (crosswalk, neon street) and surfaces (marble, wood planks, linen, pastel gradient).
+  Generated at 1408 × 768, converted to WebP at ~1400 px per [photos.md](photos.md), catalogued
+  with real pixel sizes and 4–6 search tags each. The whole library is 4.4 MB.
+- **Illustrations category in Elements.** Eighteen flat-vector illustrations (mountain sunrise,
+  palm island, sailboat, hot-air balloon, rocket, coffee cup, gift, camera, music notes, book
+  stack, bicycle, umbrella, rainbow, potted plant, lightbulb, camping tent, moon and stars, ice
+  cream) with their own chip and section. Each illustration is a list of rects, ellipses and
+  polygons in a normalised 100 × 100 box that `buildIllustrationGroup` scales onto the page, so
+  the result is an ordinary editable group — move, resize, ungroup, recolour, export and undo all
+  work through the existing pipeline and no schema version was needed. The panel tile renders the
+  very same spec as inline SVG, so the preview, the canvas and the exported file share one
+  geometry source. Drag payloads, the drop ghost size and click-to-insert follow the chart/grid
+  pattern exactly.
+- **Category chips are now exclusive.** The per-section exclusion lists in `ElementsPanel`
+  collapsed into one `shows()` helper. This also fixes a latent bug the old lists had: the
+  Photos chip never hid the other sections, so choosing Photos still listed shapes, charts and
+  icons below it.
+- **Theme tests are cwd-independent.** `theme.test.ts` and `themeCoverage.test.ts` resolved
+  their fixture paths from `process.cwd()` and failed whenever `pnpm test` ran the aggregated
+  projects from the monorepo root (they failed on a clean checkout in this environment before
+  the fix). Both now resolve from `import.meta.url`.
+
+### Verification
+
+- Full workspace typecheck, ESLint (zero warnings), Prettier and production build pass.
+- Vitest: **937 tests in 91 files** pass (was 922/89), including new `illustrations.test.ts`
+  (catalogue bounds inside the 100 × 100 box, arc/ring helpers, per-illustration page bounds and
+  clamping, schema validity for all eighteen, an SVG golden with no `NaN`/`Infinity`, stroke
+  invariants) and `EditorIllustrations.test.tsx` (tile previews, exclusive chip, insert → named
+  group → one-step undo, search filtering, drag payload round-trip and drop at the pointer).
+  The photo catalogue tests now assert texture-search membership instead of an exact list as the
+  library grows.
+- Every illustration was rasterised into a contact sheet and reviewed visually before shipping:
+  all eighteen read as their intended artwork at panel size.
+
+### Still open
+
+Both libraries can grow without code changes: drop a WebP in `apps/web/src/assets/photos/`, add a catalogue entry, run
+the tests (photos), or add a spec to `ILLUSTRATION_SPECS` (illustrations). Curved text, GIF
+export, cloud photo search, AI generation, and realtime collaboration remain out of scope or
+later-phase. Native `canvas`-dependent PNG/PDF runtime verification remains separate from the
+passing SVG/browser checks because the optional native dependency could not be built in this
+sandbox.

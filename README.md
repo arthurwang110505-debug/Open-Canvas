@@ -10,11 +10,11 @@ posters, social media graphics, presentation covers and other visual content.
 > files** (validated and migrated on import). The editor works end to end for shapes, text,
 > uploaded images and layers (drag-and-drop, cover/fill, snapping guides, align and distribute)
 > with undo/redo, nested copy/cut/paste, Alt-drag duplication, style copy/paste, non-printing
-> rulers and guides, and a navigable history timeline. The editor ships a 60-design template gallery (twelve
+> rulers and guides, and a navigable history timeline. The editor ships a 220-design template gallery (twelve
 > hand-tuned designs plus cuts generated from layout blueprints), a 372-icon vector catalogue,
-> 15 bundled OFL typefaces that are embedded in every export, linear/radial gradient fills for shapes
-> and page backgrounds, text style presets with display casing and bullet/numbered lists, and a
-> bundled CC0 photo library (see [docs/photos.md](docs/photos.md)).
+> an 18-piece flat-vector illustration library, 33 bundled OFL typefaces that are embedded in every
+> export, linear/radial gradient fills for shapes and page backgrounds, text style presets with
+> display casing and bullet/numbered lists, and a 40-photo CC0 library (see [docs/photos.md](docs/photos.md)).
 > AI assistance and cloud sync are not implemented yet.
 > See [docs/roadmap.md](docs/roadmap.md) for what exists today and what comes next, and
 > [docs/fonts.md](docs/fonts.md) for the bundled typefaces and how they are embedded in exports.
