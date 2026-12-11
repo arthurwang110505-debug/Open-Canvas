@@ -1,7 +1,13 @@
 import { useMemo, useState } from 'react';
+import type { DesignDocument } from '@opencanvas/document';
 import { Search, Sparkles } from 'lucide-react';
 import { Button, EmptyState, SearchField, Select } from '@opencanvas/ui';
-import { TEMPLATES, categoryLabel, type TemplateCategory } from './catalog';
+import {
+  TEMPLATES,
+  categoryLabel,
+  type TemplateCategory,
+  type TemplateDefinition,
+} from './catalog';
 import { TemplateThumbnail } from './TemplateThumbnail';
 import {
   templateColorMoods,
@@ -34,6 +40,24 @@ export interface TemplateGalleryProps {
 
 /** How many cards the compact sidebar browser shows before asking for more. */
 const PANEL_PAGE = 18;
+
+/**
+ * Build a template's document once and reuse it for the gallery's lifetime.
+ *
+ * The panel shows 18 cards and the home row 6, so building all 220 documents up front was
+ * ~30ms of dead work before first paint; cards now build on first sight and the cache keeps
+ * their previews stable across keystrokes (the thumbnail cache is keyed by document identity).
+ */
+function cachedDocument(
+  cache: Map<string, DesignDocument>,
+  template: TemplateDefinition,
+): DesignDocument {
+  const existing = cache.get(template.id);
+  if (existing) return existing;
+  const built = template.build();
+  cache.set(template.id, built);
+  return built;
+}
 const COLOR_FILTERS: { id: TemplateColorMood | 'all'; label: string }[] = [
   { id: 'all', label: 'Any color' },
   { id: 'warm', label: 'Warm' },
@@ -62,27 +86,31 @@ export function TemplateGallery({
   const [limit, setLimit] = useState(PANEL_PAGE);
   const [orientation, setOrientation] = useState<TemplateOrientation | 'all'>('all');
   const [color, setColor] = useState<TemplateColorMood | 'all'>('all');
-  // Build each template once. Sixty cards must not rebuild sixty documents on every keystroke.
-  const documents = useMemo(() => new Map(TEMPLATES.map((tpl) => [tpl.id, tpl.build()])), []);
-  const metadata = useMemo(
-    () =>
-      new Map(
-        TEMPLATES.map((tpl) => {
-          const document = documents.get(tpl.id) ?? tpl.build();
-          return [
-            tpl.id,
-            { orientation: templateOrientation(document), colors: templateColorMoods(document) },
-          ] as const;
-        }),
-      ),
-    [documents],
-  );
+  // Held in state (not a ref) because the cache is read during render; the Map mutates
+  // in place as cards come into view, and memo invalidation comes from `visible`, not from
+  // the cache itself.
+  const [documentCache] = useState(() => new Map<string, DesignDocument>());
+
+  // Orientation and colour refinements exist only on the full page variant; while both are
+  // untouched (the panel and home row always are) their metadata walks would be dead work.
+  const metadata = useMemo(() => {
+    if (orientation === 'all' && color === 'all') return null;
+    return new Map(
+      TEMPLATES.map((tpl) => {
+        const document = cachedDocument(documentCache, tpl);
+        return [
+          tpl.id,
+          { orientation: templateOrientation(document), colors: templateColorMoods(document) },
+        ] as const;
+      }),
+    );
+  }, [documentCache, orientation, color]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return TEMPLATES.filter((t) => {
       if (category !== 'all' && t.category !== category) return false;
-      const details = metadata.get(t.id);
+      const details = metadata?.get(t.id);
       if (orientation !== 'all' && details?.orientation !== orientation) return false;
       if (color !== 'all' && !details?.colors.includes(color)) return false;
       if (!q) return true;
@@ -96,6 +124,15 @@ export function TemplateGallery({
 
   const visibleCount = panel ? limit : maxItems;
   const visible = visibleCount ? filtered.slice(0, visibleCount) : filtered;
+
+  // Only the cards on screen are built — on first sight, once each.
+  const documents = useMemo(() => {
+    const map = new Map<string, DesignDocument>();
+    for (const template of visible) {
+      map.set(template.id, cachedDocument(documentCache, template));
+    }
+    return map;
+  }, [documentCache, visible]);
 
   return (
     <section

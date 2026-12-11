@@ -567,3 +567,66 @@ write answers against user-event's implementation and the test's fake never sees
   `EditorCopyExport.test.tsx` (PNG written as `image/png`, copy honours the dialog's chosen
   size, SVG markup as text, the `writeText` fallback, the absent-clipboard message before
   rendering, and a refused write keeping the dialog open with the browser's reason).
+
+## Fourteenth sprint — template visual QA and startup fluency (2026-12-11)
+
+The user's brief for this sprint was two sentences: make everything feel as smooth as
+canva.com, and raise the templates' quality. Work was chosen accordingly — no list of
+annoyances was supplied, so both fronts were audited end to end.
+
+### Template visual QA (all 220 designs)
+
+A render pipeline was built outside the app (resvg + the catalogue's own 32 real font
+files, converted from the shipped woff2) so every design could be rasterised at its true
+metrics and reviewed as contact sheets. The first pass with fallback fonts lied; with the
+real faces the genuine defects were:
+
+- **CTA labels spilling out of their pills.** `kit.ts` `pill()` centred its label through
+  `Frame.text()`, whose `AVERAGE_ADVANCE = 0.5` underestimates real semibold faces
+  (~0.55–0.6 em). The label overflowed the pill and the spilled glyphs were painted in the
+  pill's text colour against the matching page background — invisible, reading as a broken
+  word ("et a reminder", "ook a spot", "eserve yours"). The fix is systemic in `pill()`:
+  label width is estimated at a conservative 0.56 em plus a one-em gutter, the pill widens
+  (only when the authored width is too narrow, and only up to the page edge), and the type
+  steps down as a last resort. Verified across every affected family: Founders Night ×8,
+  Studio Mug ×8, Listening room, Studio tour, Open studio, Archive drop, New drops.
+- **Sale numerals falling off their circle.** The `sale` blueprint centred its `price` box
+  at 0.68 of the width while the circle's centre sits at 0.73, so the first glyph left the
+  circle and white-on-cream read as a clipped number. The box is now centred on the circle
+  (0.46 + 0.54 = 1, so the box itself still passes the page-bounds test).
+- **The Einstein quote ran off the page.** "Creativity is intelligence having fun." at
+  64 px measures ~1067 px in a 920 px box on a 1080 px page — the export clipped the
+  opening letters while the canvas wrapped. It is now authored as two lines, which the
+  canvas and the SVG export both honour.
+- **Two hand-built A4 posters stopped halfway.** `poster-a4` is 2480 × 3508, but the Tokyo
+  and Mega Sale signature templates used coordinates authored for ~1500 px of height,
+  leaving 57–72 % of the sheet blank. Both layouts were re-authored for the real canvas:
+  band → mark → statement → rule → details for Tokyo; headline → badge mark → statement →
+  code bar for Mega Sale.
+
+A page-bounds audit (per-family advance estimates over all 220 rendered SVGs) and an
+exact-duplicate check (document hash after id-stripping) now guard the catalogue; the
+duplicate check is a permanent test, and the audit confirmed the two remaining flags were
+estimate false positives that the real-font review had already cleared.
+
+### Startup fluency
+
+- **Route-level code splitting.** The entry bundle was a single 1.88 MB (573 kB gzip)
+  chunk: the dashboard paid for the canvas engine, panels and export pipeline up front.
+  `ProjectEditor` (611 kB) and `ShareViewer` now load through `React.lazy` with a labelled
+  fallback, so the default route ships 502 kB + 760 kB shared (≈395 kB gzip, −31 %) and
+  the editor chunk arrives on demand.
+- **Template gallery builds what it shows.** The gallery built all 220 documents plus
+  orientation/colour metadata on mount (~31 ms of dead work) even though the editor panel
+  shows 18 cards and the home row 6, and the metadata walks were unused outside the full
+  page's refinement filters. Documents now build on first sight into a stable cache (so
+  thumbnail previews stay cached across keystrokes), and metadata computes only while a
+  refinement is active.
+
+### Verification
+
+- Full workspace typecheck, ESLint (zero warnings), Prettier and production build pass.
+- Vitest: **957 tests in 94 files** pass (was 956/94), including the new catalogue
+  duplicate check. Every fix above was re-rendered with the real-font pipeline and
+  reviewed visually: all previously clipped labels, both posters and all sale numerals
+  read correctly.

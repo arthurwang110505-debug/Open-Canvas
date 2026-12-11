@@ -292,9 +292,13 @@ const sale: Blueprint = {
       tracking: 0.12,
     });
     frame.text(content.price ?? '50%', {
-      x: 0.38,
+      // Box centred on the circle (circle spans 0.42–1.04 of the width, so its middle is
+      // 0.73): a box centred too far left let the first glyph fall off the circle onto the
+      // page background, where white-on-cream reads as a clipped number. The box itself
+      // stays inside the page — 0.46 + 0.54 = 1 — so its centre lands exactly on 0.73.
+      x: 0.46,
       y: 0.24,
-      w: 0.6,
+      w: 0.54,
       size: 0.17,
       weight: 800,
       font: type.display,

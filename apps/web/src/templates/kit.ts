@@ -67,6 +67,14 @@ export interface PolygonOptions {
  */
 const AVERAGE_ADVANCE = 0.5;
 
+/**
+ * Conservative per-character advance for CTA labels, in ems.
+ *
+ * Measured against the shipped faces at semibold: mixed-case labels such as "Add to calendar"
+ * and "Watch the tour" average ≈0.55 em, so 0.56 keeps the worst case inside the pill.
+ */
+const PILL_LABEL_ADVANCE = 0.56;
+
 /** A fitted size never drops below this share of the size the layout asked for. */
 const MIN_FIT_SCALE = 0.42;
 
@@ -318,7 +326,17 @@ export class Frame {
     );
   }
 
-  /** A filled pill with label text, used for calls to action. */
+  /**
+   * A filled pill with label text, used for calls to action.
+   *
+   * The label must stay inside the pill: a label that spills out is painted in the pill's text
+   * colour against the page background, where it is either invisible or reads as a broken word.
+   * Real metrics are unavailable at build time, so the label width is estimated with a
+   * conservative advance (measured across the catalogue's body faces at semibold, mixed-case
+   * labels run near 0.55 em per character) and the pill is widened to fit — growing only when
+   * the authored width is too narrow, and only as far as the page allows. If even that is not
+   * enough, the type steps down rather than letting letters leave the pill.
+   */
   pill(
     label: string,
     options: {
@@ -333,22 +351,33 @@ export class Frame {
       weight?: number;
     },
   ): void {
+    const pillHeight = (options.h * this.height) / this.short;
+    const baseSize = options.size ?? pillHeight * 0.48;
+    let sizePx = baseSize * this.short;
+    const labelWidth = (px: number) => label.length * px * PILL_LABEL_ADVANCE;
+    // Widen first (authoring keeps its type size); shrink only if the page edge says no.
+    const widened = Math.min(
+      Math.max(options.w, (labelWidth(sizePx) + sizePx) / this.width),
+      0.96 - options.x,
+    );
+    while (labelWidth(sizePx) + sizePx > widened * this.width && sizePx > 10) {
+      sizePx = Math.max(10, sizePx - Math.max(1, sizePx * 0.05));
+    }
+    const size = sizePx / this.short;
     this.rect({
       x: options.x,
       y: options.y,
-      w: options.w,
+      w: widened,
       h: options.h,
       fill: options.fill ?? '#111827',
       radius: options.h / 2,
     });
-    const pillHeight = (options.h * this.height) / this.short;
-    const size = options.size ?? pillHeight * 0.48;
     // Font size as a share of page height, so the label can be centred on the pill.
     const sizeInHeight = (size * this.short) / this.height;
     this.text(label, {
       x: options.x,
       y: options.y + options.h / 2 - sizeInHeight * 0.62,
-      w: options.w,
+      w: widened,
       size,
       weight: options.weight ?? 600,
       ...(options.color ? { color: options.color } : {}),
