@@ -13,13 +13,14 @@ import {
   LayoutGrid,
   LayoutPanelLeft,
   Link2,
+  Palette,
   PieChart,
   Rows2,
   Rows3,
   Search,
   Table2,
 } from 'lucide-react';
-import { useDeferredValue, useMemo, useState } from 'react';
+import { useCallback, useDeferredValue, useMemo, useState } from 'react';
 
 import { BUNDLED_PHOTO_LICENCE, searchBundledPhotos } from '../../assets/photos/catalog';
 import { useEditorActions } from '../actions';
@@ -27,6 +28,8 @@ import { useImageImport } from '../assets/useImageImport';
 import { elementDragProps } from '../elements/drag';
 import { CHART_ITEMS, matchChart } from '../elements/charts';
 import { GRID_ITEMS, matchGrid } from '../elements/grids';
+import { ILLUSTRATION_ITEMS, matchIllustration } from '../elements/illustrations';
+import { IllustrationPreview } from '../elements/illustrationPreview';
 import { FRAME_ITEMS, matchFrame, matchShape, SHAPE_ITEMS } from '../elements/shapeItems';
 
 /** How many icons one screen of results shows before asking the user to narrow it down. */
@@ -35,11 +38,21 @@ const ICON_PAGE = 96;
 /** Photos shown in the unfiltered "All" view; the Photos chip shows the whole match set. */
 const PHOTO_PREVIEW = 8;
 
-type Category = 'all' | 'shapes' | 'frames' | 'charts' | 'grids' | 'tables' | 'icons' | 'photos';
+type Category =
+  | 'all'
+  | 'shapes'
+  | 'illustrations'
+  | 'frames'
+  | 'charts'
+  | 'grids'
+  | 'tables'
+  | 'icons'
+  | 'photos';
 
 const CATEGORIES: { id: Category; label: string }[] = [
   { id: 'all', label: 'All' },
   { id: 'shapes', label: 'Shapes' },
+  { id: 'illustrations', label: 'Illustrations' },
   { id: 'frames', label: 'Frames' },
   { id: 'charts', label: 'Charts' },
   { id: 'grids', label: 'Grids' },
@@ -71,7 +84,8 @@ const GRID_ICONS: Record<string, React.ReactNode> = {
  * here exists — there are no placeholder tiles for libraries that have not shipped yet.
  */
 export function ElementsPanel() {
-  const { addShape, addFrame, addChart, addGrid, addTable, addIcon } = useEditorActions();
+  const { addShape, addFrame, addChart, addGrid, addIllustration, addTable, addIcon } =
+    useEditorActions();
   const { insertPhoto, importUrl } = useImageImport();
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<Category>('all');
@@ -79,87 +93,53 @@ export function ElementsPanel() {
   const [photoUrl, setPhotoUrl] = useState('');
   const deferredQuery = useDeferredValue(query);
 
+  /** One chip shows one library: "All" is the only view that mixes sections. */
+  const shows = useCallback(
+    (target: Category) => category === 'all' || category === target,
+    [category],
+  );
+
   const photos = useMemo(
     () =>
-      category === 'shapes' ||
-      category === 'icons' ||
-      category === 'frames' ||
-      category === 'charts' ||
-      category === 'grids' ||
-      category === 'tables'
-        ? []
-        : searchBundledPhotos(deferredQuery).slice(
+      shows('photos')
+        ? searchBundledPhotos(deferredQuery).slice(
             0,
             category === 'photos' ? Number.POSITIVE_INFINITY : PHOTO_PREVIEW,
-          ),
-    [category, deferredQuery],
+          )
+        : [],
+    [shows, category, deferredQuery],
   );
 
   const shapes = useMemo(
-    () =>
-      category === 'icons' ||
-      category === 'frames' ||
-      category === 'charts' ||
-      category === 'grids' ||
-      category === 'tables'
-        ? []
-        : SHAPE_ITEMS.filter((item) => matchShape(item, deferredQuery)),
-    [category, deferredQuery],
+    () => (shows('shapes') ? SHAPE_ITEMS.filter((item) => matchShape(item, deferredQuery)) : []),
+    [shows, deferredQuery],
   );
   const frames = useMemo(
+    () => (shows('frames') ? FRAME_ITEMS.filter((item) => matchFrame(item, deferredQuery)) : []),
+    [shows, deferredQuery],
+  );
+  const illustrations = useMemo(
     () =>
-      category === 'icons' ||
-      category === 'shapes' ||
-      category === 'charts' ||
-      category === 'grids' ||
-      category === 'tables'
-        ? []
-        : FRAME_ITEMS.filter((item) => matchFrame(item, deferredQuery)),
-    [category, deferredQuery],
+      shows('illustrations')
+        ? ILLUSTRATION_ITEMS.filter((item) => matchIllustration(item, deferredQuery))
+        : [],
+    [shows, deferredQuery],
   );
   const charts = useMemo(
-    () =>
-      category === 'icons' ||
-      category === 'shapes' ||
-      category === 'frames' ||
-      category === 'grids' ||
-      category === 'tables'
-        ? []
-        : CHART_ITEMS.filter((item) => matchChart(item, deferredQuery)),
-    [category, deferredQuery],
+    () => (shows('charts') ? CHART_ITEMS.filter((item) => matchChart(item, deferredQuery)) : []),
+    [shows, deferredQuery],
   );
   const grids = useMemo(
-    () =>
-      category === 'icons' ||
-      category === 'shapes' ||
-      category === 'frames' ||
-      category === 'charts' ||
-      category === 'tables'
-        ? []
-        : GRID_ITEMS.filter((item) => matchGrid(item, deferredQuery)),
-    [category, deferredQuery],
+    () => (shows('grids') ? GRID_ITEMS.filter((item) => matchGrid(item, deferredQuery)) : []),
+    [shows, deferredQuery],
   );
   const tables = useMemo(() => {
-    if (
-      category === 'icons' ||
-      category === 'shapes' ||
-      category === 'frames' ||
-      category === 'charts' ||
-      category === 'grids'
-    )
-      return [];
+    if (!shows('tables')) return [];
     const q = deferredQuery.trim().toLowerCase();
     return q.length === 0 || 'table'.includes(q) || q.includes('table') ? [true] : [];
-  }, [category, deferredQuery]);
+  }, [shows, deferredQuery]);
   const icons = useMemo(() => {
-    if (
-      category === 'shapes' ||
-      category === 'frames' ||
-      category === 'charts' ||
-      category === 'grids' ||
-      category === 'tables'
-    )
-      return [];
+    if (!shows('icons')) return [];
     const term = deferredQuery.trim();
     // Before anyone types, lead with the icons a page actually uses; an alphabetical dump of 372
     // is not a library, it is a directory.
@@ -170,12 +150,13 @@ export function ElementsPanel() {
       return [...popular, ...rest];
     }
     return searchIcons(term);
-  }, [category, deferredQuery]);
+  }, [shows, deferredQuery]);
   const visibleIcons = icons.slice(0, ICON_PAGE);
 
   const nothingMatches =
     shapes.length === 0 &&
     frames.length === 0 &&
+    illustrations.length === 0 &&
     charts.length === 0 &&
     grids.length === 0 &&
     tables.length === 0 &&
@@ -236,6 +217,35 @@ export function ElementsPanel() {
               </Button>
             ))}
           </div>
+        </section>
+      )}
+
+      {illustrations.length > 0 && (
+        <section aria-label="Illustrations" className="flex flex-col gap-2">
+          {category === 'all' && (
+            <h3 className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+              <Palette className="size-3" /> Illustrations
+            </h3>
+          )}
+          <div className="grid grid-cols-4 gap-2">
+            {illustrations.map((item) => (
+              <Button
+                key={item.kind}
+                variant="outline"
+                aria-label={item.label}
+                title={`${item.label} — ${item.description} Click or drag onto the canvas.`}
+                className="h-16 flex-col gap-1 rounded-xl p-1 text-[10px] font-normal hover:border-primary/30 hover:bg-primary/[0.04]"
+                onClick={() => addIllustration(item.kind)}
+                {...elementDragProps({ kind: 'illustration', illustration: item.kind })}
+              >
+                <IllustrationPreview kind={item.kind} className="size-9" />
+                <span className="w-full truncate text-center">{item.label}</span>
+              </Button>
+            ))}
+          </div>
+          <p className="text-[11px] leading-relaxed text-muted-foreground">
+            Flat vector artwork that stays editable — ungroup to recolour any piece.
+          </p>
         </section>
       )}
 

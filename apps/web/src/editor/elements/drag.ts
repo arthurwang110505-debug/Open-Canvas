@@ -1,6 +1,6 @@
 import type { DragEvent } from 'react';
 
-import type { ChartKind, FrameKind, GridKind, ShapeKind } from '../actions';
+import type { ChartKind, FrameKind, GridKind, IllustrationKind, ShapeKind } from '../actions';
 
 /**
  * What the Elements panel drags onto the canvas. A custom MIME type keeps these drags apart from
@@ -13,6 +13,7 @@ export type ElementDragPayload =
   | { kind: 'frame'; frame: FrameKind }
   | { kind: 'chart'; chart: ChartKind }
   | { kind: 'grid'; grid: GridKind }
+  | { kind: 'illustration'; illustration: IllustrationKind }
   | { kind: 'table' }
   | { kind: 'icon'; iconId: string }
   | { kind: 'photo'; photoId: string };
@@ -75,6 +76,27 @@ const GRID_KINDS: ReadonlySet<string> = new Set<GridKind>([
   'grid-feature-3',
 ]);
 
+const ILLUSTRATION_KINDS: ReadonlySet<string> = new Set<IllustrationKind>([
+  'mountain-sunrise',
+  'palm-island',
+  'sailboat',
+  'hot-air-balloon',
+  'rocket',
+  'coffee-cup',
+  'gift-box',
+  'camera',
+  'music-notes',
+  'book-stack',
+  'bicycle',
+  'umbrella-rain',
+  'rainbow',
+  'potted-plant',
+  'lightbulb',
+  'tent-camping',
+  'moon-stars',
+  'ice-cream',
+]);
+
 /**
  * What the panel is currently dragging. Browsers only expose a drag's *types* during `dragover`
  * and guard the values until the drop, so the drop ghost reads the payload from here and the
@@ -114,6 +136,11 @@ export function parseElementDragPayload(raw: string): ElementDragPayload | null 
   if (parsed['kind'] === 'grid' && typeof parsed['grid'] === 'string') {
     return GRID_KINDS.has(parsed['grid'])
       ? { kind: 'grid', grid: parsed['grid'] as GridKind }
+      : null;
+  }
+  if (parsed['kind'] === 'illustration' && typeof parsed['illustration'] === 'string') {
+    return ILLUSTRATION_KINDS.has(parsed['illustration'])
+      ? { kind: 'illustration', illustration: parsed['illustration'] as IllustrationKind }
       : null;
   }
   if (parsed['kind'] === 'table') {

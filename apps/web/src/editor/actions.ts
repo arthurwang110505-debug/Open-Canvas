@@ -35,6 +35,7 @@ import { FONT_PAIRINGS, TEXT_PRESETS, type TextPreset } from './textPresets';
 import { buildChartGroup, type ChartDatum, type ChartKind } from './elements/charts';
 import { regenerateChartGroup } from './elements/chartData';
 import { buildGridGroup, type GridKind } from './elements/grids';
+import { buildIllustrationGroup, type IllustrationKind } from './elements/illustrations';
 import { buildTableGroup, regenerateTableGroup, type TableStyle } from './elements/tables';
 import {
   arrowPoints,
@@ -59,6 +60,7 @@ import {
 export type { TextPreset } from './textPresets';
 export type { ChartDatum, ChartKind } from './elements/charts';
 export type { GridKind } from './elements/grids';
+export type { IllustrationKind } from './elements/illustrations';
 export type { TableStyle } from './elements/tables';
 
 /** The frame shapes offered in the Elements panel. */
@@ -121,6 +123,8 @@ export interface EditorActions {
   addChart: (kind: ChartKind, at?: { x: number; y: number }) => void;
   /** Inserts a photo grid as one group of empty frames. */
   addGrid: (kind: GridKind, at?: { x: number; y: number }) => void;
+  /** Inserts a flat vector illustration as one editable group. */
+  addIllustration: (kind: IllustrationKind, at?: { x: number; y: number }) => void;
   /** Inserts a table as one editable group. */
   addTable: (at?: { x: number; y: number }) => void;
   /** Inserts the heading and body of a font pairing as one undo step. */
@@ -542,6 +546,11 @@ export function useEditorActions(): EditorActions {
       addGrid: (kind, at) => {
         const { size } = store.getState().document;
         addElement(buildGridGroup(kind, size, at));
+      },
+
+      addIllustration: (kind, at) => {
+        const { size } = store.getState().document;
+        addElement(buildIllustrationGroup(kind, size, at));
       },
 
       addTable: (at) => {
