@@ -51,7 +51,7 @@ describe('bundled photo library', () => {
     const { list } = await openPhotos(user);
     expect(within(list).getAllByRole('option')).toHaveLength(BUNDLED_PHOTOS.length);
     const tile = within(list).getByRole('option', { name: 'Insert photo Alpine lake' });
-    // Ten 1400px photos must not download until they are on screen.
+    // Every bundled photo must not download until it is on screen.
     expect(tile.querySelector('img')).toHaveAttribute('loading', 'lazy');
   });
 
