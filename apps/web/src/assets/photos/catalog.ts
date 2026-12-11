@@ -2,9 +2,12 @@ import alpineLake from './alpine-lake.webp?url';
 import autumnPath from './autumn-path.webp?url';
 import avocadoToast from './avocado-toast.webp?url';
 import cherryBlossoms from './cherry-blossoms.webp?url';
+import chocolateCake from './chocolate-cake.webp?url';
+import citrusSlices from './citrus-slices.webp?url';
 import cityCrosswalk from './city-crosswalk.webp?url';
 import cityDusk from './city-dusk.webp?url';
 import concreteWall from './concrete-wall.webp?url';
+import cozyInterior from './cozy-interior.webp?url';
 import desertDunes from './desert-dunes.webp?url';
 import fluffyClouds from './fluffy-clouds.webp?url';
 import flowerMeadow from './flower-meadow.webp?url';
@@ -13,6 +16,7 @@ import goldenRetriever from './golden-retriever.webp?url';
 import latteArt from './latte-art.webp?url';
 import linenFabric from './linen-fabric.webp?url';
 import marbleSurface from './marble-surface.webp?url';
+import minimalInterior from './minimal-interior.webp?url';
 import mistyForest from './misty-forest.webp?url';
 import monsteraLeaves from './monstera-leaves.webp?url';
 import mountainValley from './mountain-valley.webp?url';
@@ -21,11 +25,17 @@ import notebookPen from './notebook-pen.webp?url';
 import oceanWaves from './ocean-waves.webp?url';
 import orangeCat from './orange-cat.webp?url';
 import paperTexture from './paper-texture.webp?url';
+import pastelGradient from './pastel-gradient.webp?url';
+import rainWindow from './rain-window.webp?url';
+import seasidePier from './seaside-pier.webp?url';
 import snowRidge from './snow-ridge.webp?url';
 import starryNight from './starry-night.webp?url';
+import succulentPlant from './succulent-plant.webp?url';
 import sunsetSky from './sunset-sky.webp?url';
 import tropicalCoast from './tropical-coast.webp?url';
+import typingHands from './typing-hands.webp?url';
 import whiteArchitecture from './white-architecture.webp?url';
+import whiteSneakers from './white-sneakers.webp?url';
 import woodPlanks from './wood-planks.webp?url';
 import workspaceDesk from './workspace-desk.webp?url';
 
@@ -91,6 +101,22 @@ export const BUNDLED_PHOTOS: readonly BundledPhoto[] = [
     url: cherryBlossoms,
   },
   {
+    id: 'chocolate-cake',
+    title: 'Chocolate cake',
+    tags: ['cake', 'chocolate', 'dessert', 'food', 'sweet', 'bakery'],
+    width: 1400,
+    height: 764,
+    url: chocolateCake,
+  },
+  {
+    id: 'citrus-slices',
+    title: 'Citrus slices',
+    tags: ['citrus', 'orange', 'lemon', 'fruit', 'fresh', 'colorful'],
+    width: 1400,
+    height: 764,
+    url: citrusSlices,
+  },
+  {
     id: 'city-crosswalk',
     title: 'City crosswalk',
     tags: ['city', 'street', 'crosswalk', 'urban', 'aerial', 'pedestrians'],
@@ -113,6 +139,14 @@ export const BUNDLED_PHOTOS: readonly BundledPhoto[] = [
     width: 1408,
     height: 768,
     url: concreteWall,
+  },
+  {
+    id: 'cozy-interior',
+    title: 'Cozy interior',
+    tags: ['interior', 'living room', 'cozy', 'home', 'sofa', 'decor'],
+    width: 1376,
+    height: 768,
+    url: cozyInterior,
   },
   {
     id: 'desert-dunes',
@@ -179,6 +213,14 @@ export const BUNDLED_PHOTOS: readonly BundledPhoto[] = [
     url: marbleSurface,
   },
   {
+    id: 'minimal-interior',
+    title: 'Minimal interior',
+    tags: ['interior', 'minimal', 'chair', 'shadow', 'design', 'white'],
+    width: 1400,
+    height: 764,
+    url: minimalInterior,
+  },
+  {
     id: 'misty-forest',
     title: 'Misty forest',
     tags: ['forest', 'fog', 'trees', 'green', 'nature', 'moody'],
@@ -243,6 +285,30 @@ export const BUNDLED_PHOTOS: readonly BundledPhoto[] = [
     url: paperTexture,
   },
   {
+    id: 'pastel-gradient',
+    title: 'Pastel gradient',
+    tags: ['gradient', 'pastel', 'background', 'abstract', 'pink', 'soft'],
+    width: 1400,
+    height: 764,
+    url: pastelGradient,
+  },
+  {
+    id: 'rain-window',
+    title: 'Rain on window',
+    tags: ['rain', 'window', 'drops', 'moody', 'city', 'dusk'],
+    width: 1400,
+    height: 764,
+    url: rainWindow,
+  },
+  {
+    id: 'seaside-pier',
+    title: 'Seaside pier',
+    tags: ['pier', 'sea', 'sunset', 'beach', 'travel', 'calm'],
+    width: 1376,
+    height: 768,
+    url: seasidePier,
+  },
+  {
     id: 'snow-ridge',
     title: 'Snow ridge',
     tags: ['snow', 'mountain', 'clouds', 'cold', 'landscape', 'travel'],
@@ -257,6 +323,14 @@ export const BUNDLED_PHOTOS: readonly BundledPhoto[] = [
     width: 1400,
     height: 764,
     url: starryNight,
+  },
+  {
+    id: 'succulent-plant',
+    title: 'Succulent plants',
+    tags: ['succulent', 'plant', 'green', 'pots', 'top view', 'nature'],
+    width: 1400,
+    height: 764,
+    url: succulentPlant,
   },
   {
     id: 'sunset-sky',
@@ -275,12 +349,28 @@ export const BUNDLED_PHOTOS: readonly BundledPhoto[] = [
     url: tropicalCoast,
   },
   {
+    id: 'typing-hands',
+    title: 'Typing hands',
+    tags: ['typing', 'laptop', 'work', 'keyboard', 'office', 'desk'],
+    width: 1400,
+    height: 764,
+    url: typingHands,
+  },
+  {
     id: 'white-architecture',
     title: 'White architecture',
     tags: ['architecture', 'minimal', 'white', 'building', 'geometric', 'sky'],
     width: 1408,
     height: 768,
     url: whiteArchitecture,
+  },
+  {
+    id: 'white-sneakers',
+    title: 'White sneakers',
+    tags: ['sneakers', 'shoes', 'fashion', 'product', 'white', 'streetwear'],
+    width: 1400,
+    height: 764,
+    url: whiteSneakers,
   },
   {
     id: 'wood-planks',
