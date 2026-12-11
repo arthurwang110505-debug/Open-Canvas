@@ -15,6 +15,7 @@
   "dependencies": {
     "@opencanvas/document": "workspace:*",
     "@opencanvas/icons": "workspace:*",
+    "gifenc": "^1.0.3",
     "jspdf": "^4.2.1"
   },
   "devDependencies": {

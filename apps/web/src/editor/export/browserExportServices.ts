@@ -1,5 +1,6 @@
 import { createSvgRasterizer, type TextMeasurer } from '@opencanvas/export';
 
+import { createBrowserGifRecorder } from './browserGifRecorder';
 import { createBrowserVideoRecorder, isVideoExportSupported } from './browserVideoRecorder';
 import { downloadBlob } from '../../download';
 import { resolveFontFaces } from '../../fonts/embed';
@@ -32,5 +33,6 @@ export function createBrowserExportServices(): ExportServices {
     resolveFontFaces,
     // Offered only where it works, so the dialog never promises a file it cannot produce.
     ...(isVideoExportSupported() ? { createVideoRecorder: createBrowserVideoRecorder } : {}),
+    createGifRecorder: createBrowserGifRecorder,
   };
 }

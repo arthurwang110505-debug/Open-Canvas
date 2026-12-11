@@ -193,7 +193,7 @@ export interface VideoRecording {
   /** The container the encoder actually produced, e.g. `video/webm;codecs=vp9`. */
   mimeType: string;
   /** File extension matching `mimeType`, without the dot. */
-  extension: 'webm' | 'mp4';
+  extension: 'webm' | 'mp4' | 'gif';
 }
 
 /** What the orchestrator tells the encoder before the first frame arrives. */
@@ -222,6 +222,12 @@ export type VideoRecorderFactory = (spec: VideoRecordingSpec) => VideoFrameRecor
 
 export interface VideoRenderOptions extends VideoTimelineOptions {
   quality?: VideoQuality;
+  /**
+   * Overrides how document size maps to frame pixels. The video dialog's quality tier is
+   * the default; the GIF encoder passes its own cap so both share one frame loop while
+   * shipping different frame sizes.
+   */
+  frameSize?: (size: { width: number; height: number }) => VideoFrameSize;
   /** Renders one frame's SVG to a raster data URL (browser: `createSvgRasterizer`). */
   rasterize: SvgRasterizer;
   /** Builds the encoder once the frame size and count are known. */
@@ -263,7 +269,9 @@ export async function renderDocumentToVideo(
   if (!planned.ok) return planned;
   const timeline = planned.value;
 
-  const size = videoFrameSize(document.size, options.quality ?? DEFAULT_VIDEO_QUALITY);
+  const size =
+    options.frameSize?.(document.size) ??
+    videoFrameSize(document.size, options.quality ?? DEFAULT_VIDEO_QUALITY);
   const recorder = options.createRecorder({
     fps: timeline.fps,
     width: size.width,

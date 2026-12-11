@@ -27,4 +27,9 @@ export interface ExportServices {
    * (no `MediaRecorder`), which is why the download dialog asks before offering the format.
    */
   createVideoRecorder?: VideoRecorderFactory;
+  /**
+   * Encodes rendered frames into a looping GIF. Unlike video this needs no platform API —
+   * the encoder is plain JavaScript — so it is present in every browser.
+   */
+  createGifRecorder?: VideoRecorderFactory;
 }

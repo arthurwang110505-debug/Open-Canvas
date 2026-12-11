@@ -528,8 +528,42 @@ The mobile rail still scrolls horizontally with all ten tabs; the reduction in d
 ### Still open
 
 Both libraries can grow without code changes: drop a WebP in `apps/web/src/assets/photos/`, add a catalogue entry, run
-the tests (photos), or add a spec to `ILLUSTRATION_SPECS` (illustrations). Curved text, GIF
-export, cloud photo search, AI generation, and realtime collaboration remain out of scope or
-later-phase. Native `canvas`-dependent PNG/PDF runtime verification remains separate from the
-passing SVG/browser checks because the optional native dependency could not be built in this
-sandbox.
+the tests (photos), or add a spec to `ILLUSTRATION_SPECS` (illustrations). Curved text, cloud
+photo search, AI generation, and realtime collaboration remain out of scope or later-phase.
+Native `canvas`-dependent PNG/PDF runtime verification remains separate from the passing
+SVG/browser checks because the optional native dependency could not be built in this sandbox.
+
+## Thirteenth sprint — export polish: copy to clipboard and GIF (2026-12-11)
+
+Two items from the gap analysis's export row, both picked because they shorten the path from
+"made it" to "sent it":
+
+- **Copy to clipboard (D5).** The download dialog gained a secondary **Copy PNG / Copy SVG**
+  action beside Download. PNG goes on the clipboard as `image/png` at the size the dialog is
+  showing, so it pastes into slides and chat as an image; SVG goes as text (plain + HTML
+  flavors) so Figma, Illustrator, and code editors parse it. Capability is checked before
+  anything renders — a browser without `ClipboardItem` says so up front — and a refused write
+  surfaces the browser's own reason with a pointer to Download, which always works.
+  Implementation: `export/clipboard.ts` plus `copyDesign` on `useDesignExport`.
+- **GIF export.** The dialog offers **GIF** alongside Video: the same planned timeline and
+  frame loop (`renderDocumentToVideo`), a different recorder that quantises each frame with
+  `gifenc` (pure JavaScript — no `MediaRecorder`, so no capability gap) into a looping
+  GIF89a. Frames are capped at 640 px on the long edge and offered at 10 or 15 fps, both
+  stated in the summary before rendering. The encoder quantises on arrival, so a twenty
+  second design holds palette indices rather than RGBA copies.
+
+Test note for future work: `userEvent.setup()` installs its own clipboard stub, so tests
+must install their fake `navigator.clipboard` **after** `renderEditor()` — otherwise the
+write answers against user-event's implementation and the test's fake never sees the call.
+
+### Verification
+
+- Full workspace typecheck, ESLint (zero warnings), Prettier and production build pass.
+- Vitest: **956 tests in 94 files** pass (was 937/91), including `gif.test.ts` (GIF89a
+  header/trailer/loop extension, per-frame delays, frame-size cap, encoder refusal of bad
+  input, `frameSize` override through the shared video loop), `EditorGifExport.test.tsx`
+  (summary states the capped size/rate/length, GIF rates not video rates, the chosen fps
+  reaches the recorder, `.gif` filename and blob, the still-design note, page scope) and
+  `EditorCopyExport.test.tsx` (PNG written as `image/png`, copy honours the dialog's chosen
+  size, SVG markup as text, the `writeText` fallback, the absent-clipboard message before
+  rendering, and a refused write keeping the dialog open with the browser's reason).
