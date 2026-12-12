@@ -1,5 +1,6 @@
 import type { ImageSourceLoader } from '@opencanvas/canvas-fabric';
 import {
+  DEFAULT_IMAGE_FILTERS,
   createBlankDocument,
   createImageAsset,
   createImageElement,
@@ -58,7 +59,7 @@ function imageDocument(options: { locked?: boolean; fullPage?: boolean } = {}): 
               ? { x: 0, y: 0, width: 1080, height: 1080 }
               : { x: 120, y: 90, width: 400, height: 300 }),
             crop: { x: 0.1, y: 0.2, width: 0.6, height: 0.5 },
-            filters: { brightness: 120, contrast: 90, saturate: 100, blur: 0 },
+            filters: { ...DEFAULT_IMAGE_FILTERS, brightness: 120, contrast: 90, saturate: 100, blur: 0 },
             ...(options.locked ? { locked: true } : {}),
           }),
         ],

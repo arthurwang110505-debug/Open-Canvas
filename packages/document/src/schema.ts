@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { CURRENT_SCHEMA_VERSION, LIMITS, SUPPORTED_IMAGE_MIME_TYPES } from './constants';
+import { CURRENT_SCHEMA_VERSION, DEFAULT_IMAGE_FILTERS, LIMITS, SUPPORTED_IMAGE_MIME_TYPES } from './constants';
 
 // ---------------------------------------------------------------------------
 // Primitives
@@ -120,6 +120,18 @@ export const ElementAnimationSchema = z.object({
 });
 export type ElementAnimation = z.infer<typeof ElementAnimationSchema>;
 
+/**
+ * A hyperlink attached to an element (Canva "Link"). Clicking the element in Present mode or in
+ * an exported PDF opens it; SVG export wraps it in an `<a>`. Only web and email targets are
+ * allowed so a document can never smuggle `javascript:` into a viewer.
+ */
+export const ElementLinkSchema = z
+  .string()
+  .min(1)
+  .max(LIMITS.maxUrlLength)
+  .regex(/^(?:https?:\/\/|mailto:)\S+$/i, 'Links must start with http://, https:// or mailto:');
+export type ElementLink = z.infer<typeof ElementLinkSchema>;
+
 const ElementBaseSchema = z.object({
   id: IdSchema,
   name: z.string().max(LIMITS.maxNameLength).optional(),
@@ -132,6 +144,8 @@ const ElementBaseSchema = z.object({
   locked: z.boolean().default(false),
   visible: z.boolean().default(true),
   animation: ElementAnimationSchema.optional(),
+  /** Clickable link (http/https/mailto). Absent means the element does nothing on click. */
+  link: ElementLinkSchema.optional(),
 });
 
 export const RectElementSchema = ElementBaseSchema.extend({
@@ -169,6 +183,12 @@ export const TextShadowSchema = z.object({
   blur: z.number().min(0).max(100).default(8),
 });
 
+/** Gradient fills a text element may use instead of its solid `color`. */
+export const TextGradientFillSchema = z.discriminatedUnion('type', [
+  LinearGradientFillSchema,
+  RadialGradientFillSchema,
+]);
+
 export const TextElementSchema = ElementBaseSchema.extend({
   type: z.literal('text'),
   text: z.string().max(LIMITS.maxTextLength),
@@ -186,6 +206,12 @@ export const TextElementSchema = ElementBaseSchema.extend({
   textTransform: TextTransformSchema.default('none'),
   listStyle: ListStyleSchema.default('none'),
   color: HexColorSchema,
+  /**
+   * Optional gradient overriding `color` at render time (Canva "gradient text"). Kept beside
+   * `color` rather than replacing it so a document without gradient text is byte-identical to
+   * one written before it existed, and so flipping the gradient off restores the solid color.
+   */
+  gradientFill: TextGradientFillSchema.optional(),
   /** Outline around the glyphs (Canva "Outline"). Absent means no outline. */
   stroke: StrokeSchema.optional(),
   /** Drop shadow behind the text. Absent means no shadow. */
@@ -199,6 +225,12 @@ export const ImageFiltersSchema = z.object({
   contrast: z.number().min(0).max(300).default(100),
   saturate: z.number().min(0).max(300).default(100),
   blur: z.number().min(0).max(32).default(0),
+  /** 0–100 desaturation (CSS `grayscale`). */
+  grayscale: z.number().min(0).max(100).default(0),
+  /** 0–100 sepia tone (CSS `sepia`). */
+  sepia: z.number().min(0).max(100).default(0),
+  /** Hue rotation in degrees (CSS `hue-rotate`). */
+  hueRotate: z.number().min(0).max(360).default(0),
 });
 
 export const ImageCropSchema = z.object({
@@ -219,7 +251,7 @@ export const ImageElementSchema = ElementBaseSchema.extend({
   fit: ImageFitSchema.default('cover'),
   flipH: z.boolean().default(false),
   flipV: z.boolean().default(false),
-  filters: ImageFiltersSchema.default({ brightness: 100, contrast: 100, saturate: 100, blur: 0 }),
+  filters: ImageFiltersSchema.default(DEFAULT_IMAGE_FILTERS),
   crop: ImageCropSchema.optional(),
 });
 
@@ -292,6 +324,7 @@ export type FontStyle = z.infer<typeof FontStyleSchema>;
 export type TextTransform = z.infer<typeof TextTransformSchema>;
 export type ListStyle = z.infer<typeof ListStyleSchema>;
 export type TextShadow = z.infer<typeof TextShadowSchema>;
+export type TextGradientFill = z.infer<typeof TextGradientFillSchema>;
 
 export type RectElement = z.infer<typeof RectElementSchema>;
 export type EllipseElement = z.infer<typeof EllipseElementSchema>;
@@ -318,6 +351,7 @@ export interface GroupElement {
   locked: boolean;
   visible: boolean;
   animation?: ElementAnimation;
+  link?: ElementLink;
   type: 'group';
   children: DesignElement[];
 }
@@ -413,6 +447,13 @@ export const PageGuideSchema = z.object({
   kind: z.enum(['margin', 'bleed']).default('margin'),
 });
 
+/**
+ * How a page appears when it comes on screen while presenting and in video export (Canva page
+ * transitions — each slide carries its own entrance). `undefined` falls back to fade.
+ */
+export const PageTransitionSchema = z.enum(['none', 'fade', 'slide']);
+export type PageTransition = z.infer<typeof PageTransitionSchema>;
+
 export const PageSchema = z
   .object({
     id: IdSchema,
@@ -422,6 +463,15 @@ export const PageSchema = z
     elements: z.array(ElementSchema).max(LIMITS.maxElementsPerPage),
     /** Editor-only overlays. Exporters deliberately ignore these non-printing guides. */
     guides: z.array(PageGuideSchema).max(LIMITS.maxGuidesPerPage).default([]),
+    /** Speaker notes shown to the presenter only (Canva presenter view). Never exported as art. */
+    notes: z.string().max(LIMITS.maxNotesLength).optional(),
+    /**
+     * Seconds this page stays on screen in Present autoplay and video export. Absent means the
+     * computed default (long enough for its entrance animations to finish).
+     */
+    duration: z.number().min(0.5).max(120).optional(),
+    /** How this page enters the screen (Present mode and video export). Absent means fade. */
+    transition: PageTransitionSchema.optional(),
   })
   .superRefine((page, ctx) => {
     const ids = new Set<string>();

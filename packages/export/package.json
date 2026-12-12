@@ -16,7 +16,8 @@
     "@opencanvas/document": "workspace:*",
     "@opencanvas/icons": "workspace:*",
     "gifenc": "^1.0.3",
-    "jspdf": "^4.2.1"
+    "jspdf": "^4.2.1",
+    "pptxgenjs": "^4.0.1"
   },
   "devDependencies": {
     "typescript": "~6.0.3",

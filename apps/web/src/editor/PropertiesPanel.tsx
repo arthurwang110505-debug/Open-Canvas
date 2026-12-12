@@ -1,5 +1,6 @@
 import {
   CANVAS_PRESETS,
+  DEFAULT_IMAGE_FILTERS,
   LIMITS,
   type DesignElement,
   type ElementAnimation,
@@ -9,15 +10,23 @@ import {
   type GroupElement,
   type IconElement,
   type ImageElement,
+  type ImageFilters,
   type ImageFit,
+  type PageTransition,
   type TextAlign,
   type TextElement,
   type TextTransform,
 } from '@opencanvas/document';
 import { canPanFramePhoto } from '@opencanvas/canvas-fabric';
+import { DEFAULT_PRESENT_PAGE_SECONDS } from '../share/PresentMode';
+import {
+  AUTO_ENHANCE_FILTERS,
+  IMAGE_FILTER_PRESETS,
+  isNeutralFilters,
+} from './imagePresets';
 import { getIcon } from '@opencanvas/icons';
 import { selectActivePage, selectSelectedElements } from '@opencanvas/editor-core';
-import { Button, Label, Select, Separator, Textarea, Tooltip } from '@opencanvas/ui';
+import { Button, Input, Label, Select, Separator, Textarea, Tooltip } from '@opencanvas/ui';
 import {
   AlignCenter,
   AlignJustify,
@@ -86,6 +95,19 @@ const TEXT_CASES: { value: TextTransform; label: string }[] = [
   { value: 'capitalize', label: 'Capitalize Each Word' },
 ];
 
+/** Structural equality for full filter sets (preset chips highlight the active look). */
+function sameFilters(a: ImageFilters, b: ImageFilters): boolean {
+  return (
+    a.brightness === b.brightness &&
+    a.contrast === b.contrast &&
+    a.saturate === b.saturate &&
+    a.blur === b.blur &&
+    a.grayscale === b.grayscale &&
+    a.sepia === b.sepia &&
+    a.hueRotate === b.hueRotate
+  );
+}
+
 const IMAGE_FITS: { value: ImageFit; label: string; description: string }[] = [
   {
     value: 'cover',
@@ -97,9 +119,20 @@ const IMAGE_FITS: { value: ImageFit; label: string; description: string }[] = [
 
 function PageProperties() {
   const size = useEditor((state) => state.document.size);
-  const elementCount = useEditor((state) => selectActivePage(state).elements.length);
-  const { resizeDocument } = useEditorActions();
+  const page = useEditor(selectActivePage);
+  const elementCount = page.elements.length;
+  const { resizeDocument, updatePage } = useEditorActions();
   const [resizeOpen, setResizeOpen] = useState(false);
+  const notesId = useId();
+  const transitionId = useId();
+  const [notesDraft, setNotesDraft] = useState(page.notes ?? '');
+  const [lastNotes, setLastNotes] = useState(page.notes ?? '');
+  // Re-sync the draft when the stored notes change underneath it (undo, page switch); typing
+  // itself stays local until blur. This is the "adjust state during render" pattern.
+  if (!Object.is(page.notes ?? '', lastNotes)) {
+    setLastNotes(page.notes ?? '');
+    setNotesDraft(page.notes ?? '');
+  }
   const presetId = useId();
   const matchingPreset = CANVAS_PRESETS.find(
     (preset) => preset.width === size.width && preset.height === size.height,
@@ -164,6 +197,70 @@ function PageProperties() {
         </Button>
         <p className="text-[11px] leading-relaxed text-muted-foreground">
           Adapts the content on every page to the new size instead of leaving it in the corner.
+        </p>
+      </FieldGroup>
+      <FieldGroup title="Speaker notes">
+        <div className="flex flex-col gap-1">
+          <Label htmlFor={notesId}>Notes for this page</Label>
+          <Textarea
+            id={notesId}
+            value={notesDraft}
+            rows={4}
+            placeholder="What to say on this page — only you see this."
+            onChange={(event) => setNotesDraft(event.target.value)}
+            onBlur={() => {
+              const trimmed = notesDraft.trim();
+              if (trimmed !== (page.notes ?? '')) {
+                updatePage(page.id, { notes: trimmed === '' ? null : trimmed }, 'page-notes');
+              }
+            }}
+          />
+          <p className="text-[11px] text-muted-foreground">
+            Shown in Present mode (press N). Never printed or exported.
+          </p>
+        </div>
+      </FieldGroup>
+      <FieldGroup title="Playback">
+        <div className="grid grid-cols-2 gap-2">
+          <NumberField
+            label="On screen for"
+            value={page.duration ?? DEFAULT_PRESENT_PAGE_SECONDS}
+            min={0.5}
+            max={120}
+            step={0.5}
+            precision={1}
+            unit="s"
+            onCommit={(duration) => updatePage(page.id, { duration }, 'page-duration')}
+          />
+          <div className="flex flex-col gap-1">
+            <Label htmlFor={transitionId}>Transition</Label>
+            <Select
+              id={transitionId}
+              value={page.transition ?? 'fade'}
+              onChange={(event) => {
+                const next = event.target.value as PageTransition;
+                updatePage(page.id, { transition: next === 'fade' ? null : next }, 'page-transition');
+              }}
+            >
+              <option value="fade">Fade (default)</option>
+              <option value="none">None</option>
+              <option value="slide">Slide</option>
+            </Select>
+          </div>
+        </div>
+        {page.duration !== undefined ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="rounded-full"
+            onClick={() => updatePage(page.id, { duration: null }, 'page-duration')}
+          >
+            Back to automatic timing
+          </Button>
+        ) : null}
+        <p className="text-[11px] leading-relaxed text-muted-foreground">
+          Used by Present mode autoplay and the Video export timeline. Automatic timing gives
+          entrance animations room to finish.
         </p>
       </FieldGroup>
       {resizeOpen ? <ResizeDialog onClose={() => setResizeOpen(false)} /> : null}
@@ -489,9 +586,57 @@ function TextProperties({ element }: { element: TextElement }) {
         value={element.color}
         onCommit={(color) => updateSelection({ color }, `color:${element.id}`)}
       />
+      <label className="flex items-center gap-2 text-xs text-foreground">
+        <input
+          type="checkbox"
+          checked={!!element.gradientFill}
+          onChange={(event) =>
+            updateSelection(
+              event.target.checked
+                ? {
+                    gradientFill: {
+                      type: 'linear',
+                      angle: 180,
+                      stops: [
+                        { offset: 0, color: '#0f172a' },
+                        { offset: 1, color: '#38bdf8' },
+                      ],
+                    },
+                  }
+                : { gradientFill: undefined },
+              `gradient-fill:${element.id}`,
+            )
+          }
+          className="accent-primary"
+        />
+        Gradient text
+      </label>
+      {element.gradientFill ? (
+        <GradientPicker
+          value={element.gradientFill}
+          onPick={(fill, mergeKey) =>
+            updateSelection({ gradientFill: fill }, mergeKey ?? `gradient-fill:${element.id}`)
+          }
+        />
+      ) : (
+        <p className="text-[11px] text-muted-foreground">
+          Off: the text uses its solid color above.
+        </p>
+      )}
     </FieldGroup>
   );
 }
+
+/** Shadow-based looks applied with one click (Canva text effect presets). */
+const TEXT_EFFECT_PRESETS: readonly {
+  id: string;
+  label: string;
+  shadow: { color: string; offsetX: number; offsetY: number; blur: number };
+}[] = [
+  { id: 'lift', label: 'Lift', shadow: { color: '#00000066', offsetX: 0, offsetY: 4, blur: 10 } },
+  { id: 'glow', label: 'Glow', shadow: { color: '#38bdf8cc', offsetX: 0, offsetY: 0, blur: 12 } },
+  { id: 'hard', label: 'Hard shadow', shadow: { color: '#000000', offsetX: 4, offsetY: 4, blur: 0 } },
+];
 
 function TextEffects({ element }: { element: TextElement }) {
   const { updateSelection } = useEditorActions();
@@ -501,6 +646,21 @@ function TextEffects({ element }: { element: TextElement }) {
 
   return (
     <FieldGroup title="Effects">
+      <div className="flex flex-wrap gap-1" role="group" aria-label="Text effect presets">
+        {TEXT_EFFECT_PRESETS.map((preset) => (
+          <button
+            key={preset.id}
+            type="button"
+            onClick={() => updateSelection({ shadow: preset.shadow }, `effect-preset:${preset.id}:${element.id}`)}
+            className="rounded-full border border-border px-2.5 py-1 text-xs transition-colors outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            {preset.label}
+          </button>
+        ))}
+      </div>
+      <p className="text-[11px] text-muted-foreground">
+        Presets fill the shadow controls below — fine-tune them any time.
+      </p>
       <label className="flex items-center gap-2 text-xs text-foreground">
         <input
           type="checkbox"
@@ -802,7 +962,7 @@ function ImageProperties({ element }: { element: ImageElement }) {
   const fitId = useId();
   const [replacing, setReplacing] = useState(false);
   const current = IMAGE_FITS.find((fit) => fit.value === element.fit);
-  const filters = element.filters ?? { brightness: 100, contrast: 100, saturate: 100, blur: 0 };
+  const filters = element.filters ?? DEFAULT_IMAGE_FILTERS;
   const hasCrop = !!element.crop;
   const crop = element.crop;
 
@@ -881,6 +1041,35 @@ function ImageProperties({ element }: { element: ImageElement }) {
         )}
       </FieldGroup>
       <FieldGroup title="Adjust">
+        <div className="flex flex-wrap gap-1" role="group" aria-label="Filter presets">
+          {IMAGE_FILTER_PRESETS.map((preset) => (
+            <button
+              key={preset.id}
+              type="button"
+              aria-pressed={sameFilters(filters, preset.filters)}
+              onClick={() =>
+                updateSelection({ filters: preset.filters }, `filter-preset:${preset.id}:${element.id}`)
+              }
+              className={`rounded-full border px-2.5 py-1 text-xs transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                sameFilters(filters, preset.filters)
+                  ? 'border-primary bg-primary text-primary-foreground'
+                  : 'border-border hover:bg-muted'
+              }`}
+            >
+              {preset.label}
+            </button>
+          ))}
+        </div>
+        <Button
+          variant="outline"
+          size="sm"
+          className="rounded-full"
+          onClick={() =>
+            updateSelection({ filters: AUTO_ENHANCE_FILTERS }, `filter-enhance:${element.id}`)
+          }
+        >
+          ✨ Auto-enhance
+        </Button>
         <NumberField
           label="Brightness"
           value={filters.brightness}
@@ -924,27 +1113,52 @@ function ImageProperties({ element }: { element: ImageElement }) {
           }
         />
         <NumberField
-          label="Blur"
-          value={filters.blur}
+          label="Grayscale"
+          value={filters.grayscale}
           min={0}
-          max={32}
-          precision={1}
-          unit="px"
+          max={100}
+          precision={0}
+          unit="%"
           onCommit={(v) =>
-            updateSelection({ filters: { ...filters, blur: v } }, `filter-blur:${element.id}`)
+            updateSelection(
+              { filters: { ...filters, grayscale: v } },
+              `filter-grayscale:${element.id}`,
+            )
           }
         />
-        {filters.brightness !== 100 ||
-        filters.contrast !== 100 ||
-        filters.saturate !== 100 ||
-        filters.blur !== 0 ? (
+        <NumberField
+          label="Sepia"
+          value={filters.sepia}
+          min={0}
+          max={100}
+          precision={0}
+          unit="%"
+          onCommit={(v) =>
+            updateSelection({ filters: { ...filters, sepia: v } }, `filter-sepia:${element.id}`)
+          }
+        />
+        <NumberField
+          label="Hue rotate"
+          value={filters.hueRotate}
+          min={0}
+          max={360}
+          precision={0}
+          unit="°"
+          onCommit={(v) =>
+            updateSelection(
+              { filters: { ...filters, hueRotate: v } },
+              `filter-hue:${element.id}`,
+            )
+          }
+        />
+        {!isNeutralFilters(filters) ? (
           <Button
             variant="ghost"
             size="sm"
             className="rounded-full"
             onClick={() =>
               updateSelection({
-                filters: { brightness: 100, contrast: 100, saturate: 100, blur: 0 },
+                filters: DEFAULT_IMAGE_FILTERS,
               })
             }
           >
@@ -1383,6 +1597,70 @@ function AnimationProperties({ element }: { element: DesignElement }) {
   );
 }
 
+/**
+ * Clickable link for the selection (Canva "Link"). The link opens when the design is presented
+ * or exported to PDF/SVG — inside the editor a click still selects, so the panel says so.
+ */
+function LinkProperties({ element }: { element: DesignElement }) {
+  const { updateSelection } = useEditorActions();
+  const inputId = useId();
+  const [draft, setDraft] = useState(element.link ?? '');
+  const trimmed = draft.trim();
+  const valid = trimmed === '' || /^(?:https?:\/\/|mailto:)\S+$/i.test(trimmed);
+  const commit = () => {
+    // An invalid draft is kept as typed so the inline error stays visible until it is fixed.
+    if (!valid) return;
+    if (trimmed !== (element.link ?? '')) {
+      updateSelection(
+        { link: trimmed === '' ? undefined : trimmed },
+        `link:${element.id}`,
+      );
+    }
+  };
+
+  return (
+    <FieldGroup title="Link">
+      <div className="flex flex-col gap-1">
+        <Label htmlFor={inputId}>Opens on click while presenting or in an exported PDF</Label>
+        <div className="flex gap-2">
+          <Input
+            id={inputId}
+            value={draft}
+            placeholder="https://example.com"
+            aria-invalid={!valid}
+            onChange={(event) => setDraft(event.target.value)}
+            onBlur={commit}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                event.preventDefault();
+                commit();
+              }
+            }}
+          />
+          {element.link ? (
+            <Button
+              variant="outline"
+              size="sm"
+              className="rounded-full"
+              onClick={() => {
+                setDraft('');
+                updateSelection({ link: undefined }, `link:${element.id}`);
+              }}
+            >
+              Remove
+            </Button>
+          ) : null}
+        </div>
+        {!valid ? (
+          <p role="alert" className="text-[11px] text-destructive">
+            Use an http://, https:// or mailto: address.
+          </p>
+        ) : null}
+      </div>
+    </FieldGroup>
+  );
+}
+
 function ElementProperties({ element }: { element: DesignElement }) {
   const { updateSelection } = useEditorActions();
   const assets = useEditor((state) => state.document.assets);
@@ -1626,6 +1904,7 @@ function ElementProperties({ element }: { element: DesignElement }) {
       )}
       <AnimationProperties element={element} />
       <AlignControls elements={[element]} />
+      <LinkProperties element={element} />
       <ArrangeControls elements={[element]} />
     </>
   );

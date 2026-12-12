@@ -529,4 +529,75 @@ describe('animation frames', () => {
     const frame = await render(document, { animationTime: 1 });
     expect(frame).toContain('opacity="0"');
   });
+
+describe('schema v13 rendering', () => {
+  it('renders gradient text fills as gradient references with defs', async () => {
+    const document = makeDocument();
+    firstPage(document).elements.push({
+      ...createTextElement({ id: 'grad', text: 'Hi', color: '#112233', x: 10, y: 10 }),
+      gradientFill: {
+        type: 'linear',
+        angle: 90,
+        stops: [
+          { offset: 0, color: '#0f172a' },
+          { offset: 1, color: '#38bdf8' },
+        ],
+      },
+    });
+    const svg = await render(document);
+    expect(svg).toContain('fill="url(#grad-1)"');
+    expect(svg).toContain('<linearGradient id="grad-1"');
+    expect(svg).toContain('stop-color="#0f172a"');
+  });
+
+  it('keeps solid text color when no gradient is set', async () => {
+    const document = makeDocument();
+    firstPage(document).elements.push(
+      createTextElement({ id: 'solid', text: 'Hi', color: '#112233', x: 10, y: 10 }),
+    );
+    const svg = await render(document);
+    expect(svg).toContain('fill="#112233"');
+    expect(svg).not.toContain('url(#grad');
+  });
+
+  it('emits the extended image filters in one filter chain', async () => {
+    const document = makeDocument();
+    document.assets['asset_1'] = createImageAsset({ id: 'asset_1', mimeType: 'image/png', width: 100, height: 100 });
+    firstPage(document).elements.push(
+      createImageElement({
+        id: 'img',
+        assetId: 'asset_1',
+        x: 0,
+        y: 0,
+        filters: {
+          brightness: 105,
+          contrast: 100,
+          saturate: 120,
+          blur: 0,
+          grayscale: 40,
+          sepia: 20,
+          hueRotate: 30,
+        },
+      }),
+    );
+    const svg = await render(document, {
+      resolveImageHref: () => Promise.resolve('data:image/png;base64,AAAA'),
+    });
+    expect(svg).toContain(
+      'style="filter: brightness(105%) saturate(120%) grayscale(40%) sepia(20%) hue-rotate(30deg);"',
+    );
+  });
+
+  it('wraps linked elements in an SVG anchor and escapes the URL', async () => {
+    const document = makeDocument();
+    firstPage(document).elements.push(
+      { ...createRectElement({ id: 'linked', x: 0, y: 0 }), link: 'https://example.com/a?b=1&c=2' },
+      createRectElement({ id: 'plain', x: 0, y: 0 }),
+    );
+    const svg = await render(document);
+    expect(svg).toContain('<a href="https://example.com/a?b=1&amp;c=2">');
+    // Only the linked rect is wrapped.
+    expect(svg.match(/<a href=/g)).toHaveLength(1);
+  });
+});
 });

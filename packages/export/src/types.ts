@@ -7,6 +7,7 @@ export type ExportErrorCode =
   | 'raster-failed'
   | 'raster-too-large'
   | 'pdf-failed'
+  | 'pptx-failed'
   | 'video-failed';
 
 export interface ExportError {

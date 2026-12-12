@@ -77,12 +77,14 @@ function updateLabel(
       'fill',
       'stroke',
       'color',
+      'gradientFill',
       'opacity',
       'cornerRadius',
       'filters',
       'strokeWidth',
       'flipX',
       'flipY',
+      'link',
     )
   ) {
     return `Changed ${target} appearance`;
@@ -101,6 +103,10 @@ export function describeCommand(command: EditorCommand, document: DesignDocument
       return 'Restored a saved version';
     case 'page.setBackground':
       return 'Changed page background';
+    case 'page.update':
+      return command.patch.notes !== undefined
+        ? 'Edited speaker notes'
+        : 'Changed page playback';
     case 'page.addGuide':
       return `Added ${command.guide.kind} guide`;
     case 'page.updateGuide':

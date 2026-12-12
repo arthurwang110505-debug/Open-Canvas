@@ -109,6 +109,16 @@ export const MIGRATIONS: readonly Migration[] = [
     // stops an older build from silently dropping an entrance the author chose for a deck.
     migrate: (raw) => ({ ...raw }),
   },
+  {
+    from: 12,
+    to: 13,
+    description:
+      'Add element links, page speaker notes and playback (duration/transition), gradient text fill and extended image filters',
+    // Purely additive: every optional field is new, and the extended filter defaults (grayscale,
+    // sepia, hueRotate) are 0, so old documents render exactly as before. The bump keeps an older
+    // build from silently dropping a link or notes the author added.
+    migrate: (raw) => ({ ...raw }),
+  },
 ];
 
 export interface MigrateOptions {

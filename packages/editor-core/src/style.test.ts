@@ -1,4 +1,5 @@
 import {
+  DEFAULT_IMAGE_FILTERS,
   createIconElement,
   createImageElement,
   createRectElement,
@@ -50,12 +51,12 @@ describe('compatibleStylePatch', () => {
 
     const image = createImageElement({
       assetId: 'asset',
-      filters: { brightness: 120, contrast: 90, saturate: 110, blur: 2 },
+      filters: { ...DEFAULT_IMAGE_FILTERS, brightness: 120, contrast: 90, saturate: 110, blur: 2 },
     });
     expect(compatibleStylePatch(icon, image)).toEqual({ opacity: 1 });
     expect(compatibleStylePatch(image, image)).toEqual({
       opacity: 1,
-      filters: { brightness: 120, contrast: 90, saturate: 110, blur: 2 },
+      filters: { ...DEFAULT_IMAGE_FILTERS, brightness: 120, contrast: 90, saturate: 110, blur: 2 },
     });
   });
 

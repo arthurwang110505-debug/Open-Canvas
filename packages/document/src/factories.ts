@@ -1,4 +1,4 @@
-import { CURRENT_SCHEMA_VERSION, DEFAULT_PRESET } from './constants';
+import { CURRENT_SCHEMA_VERSION, DEFAULT_IMAGE_FILTERS, DEFAULT_PRESET } from './constants';
 import { getElementBounds, unionBounds } from './geometry';
 import { generateId } from './ids';
 import type {
@@ -13,6 +13,7 @@ import type {
   ImageElement,
   Page,
   PageGuide,
+  PageTransition,
   PathElement,
   PathPoint,
   RectElement,
@@ -33,7 +34,15 @@ export interface CreateDocumentOptions {
 }
 
 export function createPage(
-  options: { id?: string; name?: string; background?: Fill; guides?: PageGuide[] } = {},
+  options: {
+    id?: string;
+    name?: string;
+    background?: Fill;
+    guides?: PageGuide[];
+    notes?: string;
+    duration?: number;
+    transition?: PageTransition;
+  } = {},
 ): Page {
   return {
     id: options.id ?? generateId('page'),
@@ -41,6 +50,9 @@ export function createPage(
     background: options.background ?? { type: 'solid', color: '#ffffff' },
     elements: [],
     guides: options.guides ?? [],
+    ...(options.notes !== undefined ? { notes: options.notes } : {}),
+    ...(options.duration !== undefined ? { duration: options.duration } : {}),
+    ...(options.transition !== undefined ? { transition: options.transition } : {}),
   };
 }
 
@@ -156,7 +168,7 @@ export function createImageElement(
     fit: overrides.fit ?? 'cover',
     flipH: overrides.flipH ?? false,
     flipV: overrides.flipV ?? false,
-    filters: overrides.filters ?? { brightness: 100, contrast: 100, saturate: 100, blur: 0 },
+    filters: overrides.filters ?? DEFAULT_IMAGE_FILTERS,
     ...(overrides.crop !== undefined ? { crop: overrides.crop } : {}),
   };
 }

@@ -1,6 +1,7 @@
 import type {
   EmbeddedFontFace,
   FontUsage,
+  PdfFontResolver,
   SvgRasterizer,
   TextMeasurer,
   VideoRecorderFactory,
@@ -22,6 +23,11 @@ export interface ExportServices {
    * export error instead of silently rendering the wrong typeface.
    */
   resolveFontFaces: (usages: readonly FontUsage[]) => Promise<EmbeddedFontFace[]>;
+  /**
+   * Resolves one font to TrueType bytes for the vector-text PDF overlay. Optional: without it
+   * (or when it returns null) PDF text falls back to the built-in faces.
+   */
+  resolvePdfFont?: PdfFontResolver;
   /**
    * Encodes rendered frames into a video file. Undefined in a browser that cannot record
    * (no `MediaRecorder`), which is why the download dialog asks before offering the format.

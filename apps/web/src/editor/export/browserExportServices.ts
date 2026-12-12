@@ -3,7 +3,7 @@ import { createSvgRasterizer, type TextMeasurer } from '@opencanvas/export';
 import { createBrowserGifRecorder } from './browserGifRecorder';
 import { createBrowserVideoRecorder, isVideoExportSupported } from './browserVideoRecorder';
 import { downloadBlob } from '../../download';
-import { resolveFontFaces } from '../../fonts/embed';
+import { resolveFontFaces, resolveTtfFont } from '../../fonts/embed';
 import type { ExportServices } from './ExportServices';
 
 /**
@@ -31,6 +31,7 @@ export function createBrowserExportServices(): ExportServices {
     ...(measureText ? { measureText } : {}),
     download: downloadBlob,
     resolveFontFaces,
+    resolvePdfFont: (request) => resolveTtfFont(request),
     // Offered only where it works, so the dialog never promises a file it cannot produce.
     ...(isVideoExportSupported() ? { createVideoRecorder: createBrowserVideoRecorder } : {}),
     createGifRecorder: createBrowserGifRecorder,

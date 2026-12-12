@@ -64,6 +64,8 @@ const CHART_KINDS: ReadonlySet<string> = new Set<ChartKind>([
   'line',
   'donut',
   'area',
+  'scatter',
+  'radar',
 ]);
 
 const GRID_KINDS: ReadonlySet<string> = new Set<GridKind>([

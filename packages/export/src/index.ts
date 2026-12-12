@@ -2,6 +2,8 @@ export * from './animation';
 export * from './fonts';
 export * from './gif';
 export * from './pdf';
+export * from './pdfText';
+export * from './pptx';
 export * from './raster';
 export * from './svg';
 export * from './textLayout';

@@ -233,7 +233,15 @@ describe('elements panel', () => {
       kind: 'chart',
       chart: 'bar',
     });
-    expect(parseElementDragPayload('{"kind":"chart","chart":"scatter"}')).toBeNull();
+    expect(parseElementDragPayload('{"kind":"chart","chart":"scatter"}')).toEqual({
+      kind: 'chart',
+      chart: 'scatter',
+    });
+    expect(parseElementDragPayload('{"kind":"chart","chart":"radar"}')).toEqual({
+      kind: 'chart',
+      chart: 'radar',
+    });
+    expect(parseElementDragPayload('{"kind":"chart","chart":"heat"}')).toBeNull();
     expect(parseElementDragPayload('{"kind":"grid","grid":"grid-2x2"}')).toEqual({
       kind: 'grid',
       grid: 'grid-2x2',

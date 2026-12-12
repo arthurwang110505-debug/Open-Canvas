@@ -211,7 +211,7 @@ interface TopBarProps {
 export function TopBar({ onOpenPanel, onOpenShortcuts }: TopBarProps) {
   const canUndo = useEditor(selectCanUndo);
   const canRedo = useEditor(selectCanRedo);
-  const { undo, redo, toggleRulers } = useEditorActions();
+  const { undo, redo, toggleRulers, updatePage } = useEditorActions();
   const document = useEditor((s) => s.document);
   const dirty = useEditor((s) => s.dirty);
   const rulersVisible = useEditor((s) => s.rulersVisible);
@@ -412,7 +412,13 @@ export function TopBar({ onOpenPanel, onOpenShortcuts }: TopBarProps) {
         />
       ) : null}
       {showPresent ? (
-        <PresentMode document={document} onClose={() => setShowPresent(false)} />
+        <PresentMode
+          document={document}
+          onClose={() => setShowPresent(false)}
+          onSetTransition={(pageId, transition) =>
+            updatePage(pageId, { transition }, 'present-transition')
+          }
+        />
       ) : null}
     </>
   );

@@ -14,6 +14,8 @@ function makeBox(
   const props = textToFabricProps(element);
   return new DocumentTextbox(element.text, {
     ...props,
+    // These elements use solid colors; the adapter paints gradient fills into real Fillers.
+    fill: props.fill as string,
     shadow: props.shadow ? new Shadow(props.shadow) : null,
     splitByGrapheme: false,
   });

@@ -6,12 +6,19 @@ import type {
   IconElement,
   FrameElement,
   ImageElement,
+  ImageFilters,
   ImageFit,
   ListStyle,
   Page,
   PageGuide,
   TextTransform,
 } from '@opencanvas/document';
+import { DEFAULT_IMAGE_FILTERS } from '@opencanvas/document';
+import {
+  grayscaleMatrix,
+  hueRotateMatrix,
+  sepiaMatrix,
+} from './colorMatrices';
 import {
   ActiveSelection,
   Canvas,
@@ -203,12 +210,7 @@ function labelTextEditingField(target: unknown): void {
 const defaultImageLoader: ImageSourceLoader = (url, { signal }) =>
   util.loadImage(url, { signal, crossOrigin: 'anonymous' });
 
-function buildFabricFilters(filtersConfig: {
-  brightness: number;
-  contrast: number;
-  saturate: number;
-  blur: number;
-}): InstanceType<typeof filters.BaseFilter>[] {
+function buildFabricFilters(filtersConfig: ImageFilters): InstanceType<typeof filters.BaseFilter>[] {
   const out: InstanceType<typeof filters.BaseFilter>[] = [];
   if (filtersConfig.brightness !== 100) {
     const b = (filtersConfig.brightness - 100) / 100;
@@ -221,6 +223,24 @@ function buildFabricFilters(filtersConfig: {
   if (filtersConfig.saturate !== 100) {
     const s = (filtersConfig.saturate - 100) / 100;
     out.push(new filters.Saturation({ saturation: Math.max(-1, Math.min(1, s)) }));
+  }
+  // grayscale/sepia/hueRotate are exact CSS-spec color matrices (see ./colorMatrices), so the
+  // canvas transforms pixels exactly like the `filter:` shorthand in an exported SVG. They run
+  // before blur to match the order in `imageCssFilter`.
+  if (filtersConfig.grayscale) {
+    out.push(
+      new filters.ColorMatrix({ matrix: grayscaleMatrix(filtersConfig.grayscale / 100) as never }),
+    );
+  }
+  if (filtersConfig.sepia) {
+    out.push(
+      new filters.ColorMatrix({ matrix: sepiaMatrix(filtersConfig.sepia / 100) as never }),
+    );
+  }
+  if (filtersConfig.hueRotate) {
+    out.push(
+      new filters.ColorMatrix({ matrix: hueRotateMatrix(filtersConfig.hueRotate) as never }),
+    );
   }
   if (filtersConfig.blur) {
     const blurVal = Math.min(1, filtersConfig.blur / 50);
@@ -845,6 +865,7 @@ export class FabricCanvasAdapter {
       case 'text':
         return new DocumentTextbox(mapped.props.text, {
           ...mapped.props,
+          fill: this.paint(element.id, mapped.props.fill),
           shadow: mapped.props.shadow ? new Shadow(mapped.props.shadow) : null,
           splitByGrapheme: false,
         });
@@ -1335,14 +1356,21 @@ export class FabricCanvasAdapter {
     if (element.type === 'image' && object instanceof FabricImage) {
       this.ensureImageLoading(object, element);
       // Apply flip/filters; FabricImage uses flipX/flipY from mapping, but filters need applyFilters()
-      const f = element.filters ?? { brightness: 100, contrast: 100, saturate: 100, blur: 0 };
+      const f = element.filters ?? DEFAULT_IMAGE_FILTERS;
       const desired = buildFabricFilters(f);
       const cur = (object as unknown as { filters: unknown[] }).filters as unknown[] | undefined;
-      const same =
-        cur?.length === desired.length &&
-        cur?.every(
-          (_, i) => (cur[i] as { type?: string })?.type === (desired[i] as { type?: string })?.type,
+      // Compare serialized filters, not just type names: several distinct filters share the
+      // `ColorMatrix` type (grayscale/sepia/hueRotate are all matrices with different values).
+      const fingerprint = (list: unknown[] | undefined) =>
+        JSON.stringify(
+          (list ?? []).map(
+            (entry) =>
+              (entry as { toObject?: () => unknown }).toObject?.() ??
+              (entry as { type?: string }).type ??
+              entry,
+          ),
         );
+      const same = fingerprint(cur) === fingerprint(desired);
       if (!same) {
         (object as unknown as { filters: unknown[] }).filters = desired as unknown[];
         try {
@@ -1356,9 +1384,15 @@ export class FabricCanvasAdapter {
     if (element.type === 'group') return;
     const mapped = elementToFabricProps(element, this.fabricContext);
     const props: Record<string, unknown> = { ...mapped.props };
-    // Rectangles and ellipses may be gradient-filled; the mapped fill is data, the canvas needs
-    // an object. (Text and images have plain colour fills.)
-    if ((element.type === 'rect' || element.type === 'ellipse') && 'fill' in props) {
+    // Shapes, text and paths may be gradient-filled; the mapped fill is data, the canvas needs
+    // an object. (Images carry no fill; frames and groups were handled above.)
+    if (
+      (element.type === 'rect' ||
+        element.type === 'ellipse' ||
+        element.type === 'text' ||
+        element.type === 'path') &&
+      'fill' in props
+    ) {
       props['fill'] = this.paint(element.id, props['fill'] as FabricFill);
     }
     // Text shadows are plain data in the mapping; Fabric needs a Shadow instance.

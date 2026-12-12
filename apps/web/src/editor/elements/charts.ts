@@ -18,7 +18,7 @@ import {
  * other element, and ungrouping reveals the individual bars/slices/points.
  */
 
-export type ChartKind = 'bar' | 'pie' | 'line' | 'donut' | 'area';
+export type ChartKind = 'bar' | 'pie' | 'line' | 'donut' | 'area' | 'scatter' | 'radar';
 
 export interface ChartItem {
   kind: ChartKind;
@@ -58,6 +58,18 @@ export const CHART_ITEMS: readonly ChartItem[] = [
     keywords: 'area filled trend mountain graph data',
     description: 'A filled trend area with value labels along the top.',
   },
+  {
+    kind: 'scatter',
+    label: 'Scatter chart',
+    keywords: 'scatter plot dots correlation graph data statistics',
+    description: 'Coloured points along two axes — edit each point after inserting.',
+  },
+  {
+    kind: 'radar',
+    label: 'Radar chart',
+    keywords: 'radar spider web chart pentagon skills data',
+    description: 'A five-axis radar polygon with rings and value labels.',
+  },
 ];
 
 export function matchChart(item: ChartItem, query: string): boolean {
@@ -73,6 +85,8 @@ export const CHART_GROUP_NAMES: Record<ChartKind, string> = {
   line: 'Line chart',
   donut: 'Donut chart',
   area: 'Area chart',
+  scatter: 'Scatter chart',
+  radar: 'Radar chart',
 };
 
 export const CHART_COLORS = ['#6d45e8', '#0ea5a4', '#f59e0b', '#ec4899', '#3b82f6'] as const;
@@ -117,6 +131,22 @@ export const DEFAULT_LINE_DATA: readonly ChartDatum[] = [
   { label: 'Mar', value: 35, color: '#6d45e8' },
   { label: 'Apr', value: 60, color: '#6d45e8' },
   { label: 'May', value: 55, color: '#6d45e8' },
+];
+
+export const DEFAULT_SCATTER_DATA: readonly ChartDatum[] = [
+  { label: 'A', value: 22, color: '#6d45e8' },
+  { label: 'B', value: 58, color: '#0ea5a4' },
+  { label: 'C', value: 35, color: '#f59e0b' },
+  { label: 'D', value: 74, color: '#ec4899' },
+  { label: 'E', value: 48, color: '#3b82f6' },
+];
+
+export const DEFAULT_RADAR_DATA: readonly ChartDatum[] = [
+  { label: 'Speed', value: 70, color: '#6d45e8' },
+  { label: 'Power', value: 55, color: '#6d45e8' },
+  { label: 'Skills', value: 85, color: '#6d45e8' },
+  { label: 'Stamina', value: 60, color: '#6d45e8' },
+  { label: 'Luck', value: 40, color: '#6d45e8' },
 ];
 
 function labelElement(
@@ -605,6 +635,174 @@ export function buildAreaChartElements(
   return elements;
 }
 
+export function buildScatterChartElements(
+  data: readonly ChartDatum[],
+  origin: { x: number; y: number },
+  width: number,
+  height: number,
+): DesignElement[] {
+  const { x, y } = origin;
+  const padLeft = width * 0.08;
+  const padRight = width * 0.06;
+  const padTop = height * 0.18;
+  const padBottom = height * 0.2;
+  const chartW = width - padLeft - padRight;
+  const chartH = height - padTop - padBottom;
+  const max = Math.max(...data.map((d) => d.value), 1);
+  const baselineY = y + padTop + chartH;
+  const axisWidth = Math.max(1, Math.round(height * 0.006));
+  const fontSize = Math.max(11, Math.round(height * 0.045));
+  const dotSize = Math.max(8, Math.round(height * 0.05));
+  const step = data.length > 1 ? chartW / (data.length - 1) : 0;
+  const elements: DesignElement[] = [];
+
+  // X and Y axes.
+  elements.push(
+    createPathElement(
+      [
+        { x, y: baselineY },
+        { x: x + width, y: baselineY },
+      ],
+      { stroke: { color: '#d1d5db', width: axisWidth }, fill: { type: 'none' }, closed: false },
+    ),
+  );
+  elements.push(
+    createPathElement(
+      [
+        { x: x + padLeft, y: y + padTop * 0.6 },
+        { x: x + padLeft, y: baselineY },
+      ],
+      { stroke: { color: '#d1d5db', width: axisWidth }, fill: { type: 'none' }, closed: false },
+    ),
+  );
+
+  data.forEach((datum, index) => {
+    const cx = x + padLeft + index * step;
+    const cy = baselineY - (datum.value / max) * chartH;
+    elements.push(
+      createEllipseElement({
+        x: Math.round(cx - dotSize / 2),
+        y: Math.round(cy - dotSize / 2),
+        width: dotSize,
+        height: dotSize,
+        fill: { type: 'solid', color: datum.color },
+      }),
+    );
+    elements.push(
+      labelElement(
+        String(datum.value),
+        cx - dotSize,
+        cy - dotSize * 1.35,
+        dotSize * 2,
+        fontSize * 1.3,
+        fontSize,
+      ),
+    );
+    elements.push(
+      labelElement(
+        datum.label,
+        cx - dotSize,
+        baselineY + fontSize * 0.6,
+        dotSize * 2,
+        fontSize * 1.3,
+        fontSize,
+      ),
+    );
+  });
+
+  return elements;
+}
+
+export function buildRadarChartElements(
+  data: readonly ChartDatum[],
+  origin: { x: number; y: number },
+  width: number,
+  height: number,
+): DesignElement[] {
+  const cx = origin.x + width / 2;
+  const cy = origin.y + height / 2;
+  const labelMargin = Math.min(width, height) * 0.14;
+  const radius = Math.min(width, height) / 2 - labelMargin;
+  const max = Math.max(...data.map((d) => d.value), 1);
+  const ringWidth = Math.max(1, Math.round(height * 0.005));
+  const seriesWidth = Math.max(2, Math.round(height * 0.011));
+  const fontSize = Math.max(10, Math.round(height * 0.042));
+  const color = data[0]?.color ?? '#6d45e8';
+  const elements: DesignElement[] = [];
+  const angleFor = (index: number) => -Math.PI / 2 + (index * 2 * Math.PI) / data.length;
+  const vertex = (index: number, scale: number) => ({
+    x: cx + radius * scale * Math.cos(angleFor(index)),
+    y: cy + radius * scale * Math.sin(angleFor(index)),
+  });
+
+  // Concentric rings.
+  for (const scale of [0.25, 0.5, 0.75, 1]) {
+    const points = data.map((_, index) => vertex(index, scale));
+    elements.push(
+      createPathElement(points, {
+        stroke: { color: '#d1d5db', width: ringWidth },
+        fill: { type: 'none' },
+        closed: true,
+      }),
+    );
+  }
+
+  // Spokes from the centre.
+  data.forEach((_, index) => {
+    elements.push(
+      createPathElement(
+        [
+          { x: cx, y: cy },
+          vertex(index, 1),
+        ],
+        { stroke: { color: '#d1d5db', width: ringWidth }, fill: { type: 'none' }, closed: false },
+      ),
+    );
+  });
+
+  // The data polygon.
+  const polygon = data.map((datum, index) => vertex(index, datum.value / max));
+  elements.push(
+    createPathElement(polygon, {
+      stroke: { color, width: seriesWidth },
+      fill: { type: 'none' },
+      closed: true,
+    }),
+  );
+
+  // Value labels at the vertices and axis labels outside the rings.
+  data.forEach((datum, index) => {
+    const at = vertex(index, datum.value / max);
+    const outer = vertex(index, 1);
+    const labelR = radius + labelMargin * 0.45;
+    const lx = cx + labelR * Math.cos(angleFor(index));
+    const ly = cy + labelR * Math.sin(angleFor(index));
+    elements.push(
+      labelElement(
+        String(datum.value),
+        at.x - fontSize * 1.2,
+        at.y - fontSize * 1.9,
+        fontSize * 2.4,
+        fontSize * 1.3,
+        fontSize,
+      ),
+    );
+    elements.push(
+      labelElement(
+        datum.label,
+        lx - fontSize * 2.2,
+        ly - fontSize * 0.65,
+        fontSize * 4.4,
+        fontSize * 1.3,
+        fontSize,
+      ),
+    );
+    void outer;
+  });
+
+  return elements;
+}
+
 /**
  * Builds a chart group centred on `at` (or the page centre when omitted).
  * Children are created in page coordinates; `createGroupElement` re-bases them.
@@ -635,7 +833,11 @@ export function buildChartGroup(
           ? buildDonutChartElements(DEFAULT_DONUT_DATA, origin, width, height)
           : kind === 'area'
             ? buildAreaChartElements(DEFAULT_AREA_DATA, origin, width, height)
-            : buildLineChartElements(DEFAULT_LINE_DATA, origin, width, height);
+            : kind === 'scatter'
+              ? buildScatterChartElements(DEFAULT_SCATTER_DATA, origin, width, height)
+              : kind === 'radar'
+                ? buildRadarChartElements(DEFAULT_RADAR_DATA, origin, width, height)
+                : buildLineChartElements(DEFAULT_LINE_DATA, origin, width, height);
 
   return createGroupElement(children, { name: CHART_GROUP_NAMES[kind] });
 }

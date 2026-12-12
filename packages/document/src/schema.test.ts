@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { CURRENT_SCHEMA_VERSION, LIMITS } from './constants';
+import { CURRENT_SCHEMA_VERSION, DEFAULT_IMAGE_FILTERS, LIMITS } from './constants';
 import {
   createBlankDocument,
   createEllipseElement,
   createFrameElement,
   createIconElement,
+  createImageElement,
   createRectElement,
   createTextElement,
 } from './factories';
@@ -377,5 +378,72 @@ describe('fill helpers', () => {
   it('refuses a one-colour gradient', () => {
     expect(() => linearFill(180, ['#000000'])).toThrow(/two colours/);
     expect(() => radialFill([])).toThrow(/two colours/);
+  });
+});
+
+describe('schema v13 additions', () => {
+  it('accepts http, https and mailto links and rejects other schemes', () => {
+    const base = createRectElement({ id: 'r1' });
+    for (const link of ['https://example.com', 'http://example.com/a?b=c', 'mailto:a@b.co']) {
+      expect(ElementSchema.safeParse({ ...base, link }).success).toBe(true);
+    }
+    for (const link of ['javascript:alert(1)', 'ftp://example.com', '/relative', 'example.com']) {
+      expect(ElementSchema.safeParse({ ...base, link }).success).toBe(false);
+    }
+  });
+
+  it('keeps text color and accepts an optional gradient fill', () => {
+    const text = createTextElement({ id: 't1', text: 'Hi', color: '#112233' });
+    const parsed = ElementSchema.parse({
+      ...text,
+      gradientFill: {
+        type: 'linear',
+        stops: [
+          { offset: 0, color: '#0f172a' },
+          { offset: 1, color: '#38bdf8' },
+        ],
+      },
+    });
+    expect(parsed.type).toBe('text');
+    if (parsed.type === 'text') {
+      expect(parsed.color).toBe('#112233');
+      expect(parsed.gradientFill?.type).toBe('linear');
+    }
+    // Without the optional field the text is exactly the same as in schema v12.
+    const plain = ElementSchema.parse(text);
+    if (plain.type === 'text') expect(plain.gradientFill).toBeUndefined();
+  });
+
+  it('defaults the extended image filters to neutral and validates ranges', () => {
+    const image = createImageElement({ id: 'i1', assetId: 'a1' });
+    const parsed = ElementSchema.parse(image);
+    if (parsed.type === 'image') {
+      expect(parsed.filters).toEqual(DEFAULT_IMAGE_FILTERS);
+    }
+    expect(
+      ElementSchema.safeParse({
+        ...image,
+        filters: { ...DEFAULT_IMAGE_FILTERS, grayscale: 50, sepia: 25, hueRotate: 90 },
+      }).success,
+    ).toBe(true);
+    expect(
+      ElementSchema.safeParse({
+        ...image,
+        filters: { ...DEFAULT_IMAGE_FILTERS, grayscale: 101 },
+      }).success,
+    ).toBe(false);
+  });
+
+  it('accepts page notes, duration and transition, and rejects bad values', () => {
+    const doc = createBlankDocument({ id: 'doc_1', name: 'Fixture', now: fixedDate });
+    const page = { ...doc.pages[0], notes: 'Say hello', duration: 4, transition: 'fade' };
+    const parsed = DocumentSchema.safeParse({ ...doc, pages: [page] });
+    expect(parsed.success).toBe(true);
+    expect(
+      DocumentSchema.safeParse({ ...doc, pages: [{ ...page, transition: 'bounce' }] }).success,
+    ).toBe(false);
+    expect(
+      DocumentSchema.safeParse({ ...doc, pages: [{ ...page, duration: 0.1 }] }).success,
+    ).toBe(false);
   });
 });

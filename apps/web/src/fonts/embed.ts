@@ -1,4 +1,5 @@
-import type { EmbeddedFontFace, FontUsage } from '@opencanvas/export';
+import type { EmbeddedFontFace, FontUsage, PdfFontRequest } from '@opencanvas/export';
+import { decompress as woff2ToTtf } from 'wawoff2';
 
 import { fontFacesFor, type BundledFontFace } from './catalog';
 
@@ -111,4 +112,19 @@ export async function ensureFontsLoaded(usages: readonly FontUsage[]): Promise<v
       fonts.load(`${usage.style} ${usage.weight} 16px "${usage.family}"`).catch(() => []),
     ),
   );
+}
+
+/**
+ * Resolves a document font to TrueType bytes for the vector-text PDF (jsPDF embeds TTF only).
+ * Bundled faces ship as woff2, so they are decompressed on the way. Fonts OpenCanvas does not
+ * bundle return null and the PDF falls back to its built-in faces.
+ */
+export async function resolveTtfFont(
+  request: PdfFontRequest,
+  load: FontFileLoader = fetchFontFile,
+): Promise<Uint8Array | null> {
+  const face = pickFace(fontFacesFor(request.fontFamily), request.fontWeight, request.fontStyle);
+  if (!face) return null;
+  const bytes = await loadBytes(face.url, load);
+  return woff2ToTtf(bytes);
 }
