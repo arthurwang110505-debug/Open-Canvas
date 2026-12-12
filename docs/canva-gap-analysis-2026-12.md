@@ -67,7 +67,7 @@ has not started. Until it does, every "Magic …" button on Canva is an unmet ex
 | Real-time multiplayer editing, cursors | single-user, local | structural; opt-in backend (Milestone 5) |
 | Comments, replies, task assignment, approvals | nothing | |
 | Team workspaces, shared brand kits, folders shared across members | local folders/starred only | |
-| Cloud sync across devices, autosave to cloud, version history in cloud | IndexedDB, named versions local (20/design cap) | |
+| Cloud sync across devices, autosave to cloud, version history in cloud | sync engine with versioning, optimistic concurrency and conflict preservation over a user-supplied Firebase project (opt-in; named versions still local) | organization metadata (starred/folders/trash) stays per-device for now |
 | Share links that work for anyone, publish to web | share link exists but is **same-browser only** (honestly labelled) | a *real* link needs a server |
 | Social scheduler / publish to Facebook, Instagram, etc. | nothing | needs APIs + accounts |
 | Canva-to-Canva sharing, team templates | `.opencanvas` file exchange | file-based equivalent exists |
@@ -147,7 +147,7 @@ non-goal in the parity plan; it remains a whole product line of gap.
 | Canva | OpenCanvas |
 | --- | --- |
 | iOS / Android / Mac / Windows apps | responsive web only (mobile is a sheet-based approximation) |
-| Offline mode with cloud catch-up | offline is free (local-first) but there is nothing to catch up to |
+| Offline mode with cloud catch-up | offline is the default (local-first); catch-up exists as opt-in sync against a user-supplied Firebase project |
 | Localization (UI languages, RTL) | English-only UI |
 | App marketplace (300+ integrations), Connect API | nothing |
 | Enterprise: SSO, SCIM, audit logs, content governance | nothing |
@@ -217,8 +217,10 @@ remaining Tier 1 item and two Tier 2 items:
 1. **In-browser background removal** (Tier 2; the only AI feature with a local path — WebGPU/ONNX).
 2. **Stickers/emoji strip** (Tier 2; open licences only).
 3. **Bubble/pyramid/pictogram charts** (small; the chart family is now 7 kinds).
-4. **Tier 3 — opt-in backend (Milestone 5):** real share links, cloud backup/sync, comments,
-   team brand kits. Until this lands, the honest same-browser share is the ceiling.
+4. **Tier 3 — opt-in backend (Milestone 5):** ~~cloud backup/sync~~ **landed 2026-12-12** as an
+   opt-in sync engine over the user's own Firebase project (Auth + Firestore + Storage; the SDK
+   is lazy-loaded so the local-first bundle is unchanged). Still open within Tier 3: real share
+   links, comments, team brand kits, and cross-device organization metadata.
 5. **Tier 4 — AI providers (Milestone 4):** Magic-Studio equivalents through the provider
    abstraction, each as an undoable, schema-validated command with clear data disclosure.
 

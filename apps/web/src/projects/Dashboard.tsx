@@ -35,6 +35,7 @@ import {
   duplicateProject,
   renameProject,
 } from './actions';
+import { CloudDialog } from '../cloud/CloudDialog';
 import { CreateDesignDialog } from './CreateDesignDialog';
 import { FolderDialog } from './FolderDialog';
 import { HomeHero } from './HomeHero';
@@ -101,6 +102,7 @@ export function Dashboard() {
   const [templateQuery, setTemplateQuery] = useState('');
   const [sortBy, setSortBy] = useState<'recent' | 'name'>('recent');
   const [showCreateDesign, setShowCreateDesign] = useState(false);
+  const [showCloud, setShowCloud] = useState(false);
   const [folderDialog, setFolderDialog] = useState<{ id?: string; name?: string } | null>(null);
   const [previewTemplateId, setPreviewTemplateId] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement | null>(null);
@@ -563,6 +565,10 @@ export function Dashboard() {
           setMobileNavOpen(false);
           void onDeleteFolder(folder);
         }}
+        onOpenCloud={() => {
+          setMobileNavOpen(false);
+          setShowCloud(true);
+        }}
       />
 
       <main className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -950,6 +956,13 @@ export function Dashboard() {
           error={actionError}
           onClose={closeFolderDialog}
           onSave={onSaveFolder}
+        />
+      ) : null}
+      {showCloud ? (
+        <CloudDialog
+          local={store}
+          onClose={() => setShowCloud(false)}
+          onSynced={() => void refresh()}
         />
       ) : null}
       {previewTemplateId ? (
