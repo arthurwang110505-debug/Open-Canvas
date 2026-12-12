@@ -48,6 +48,7 @@ export function compatibleStylePatch(source: DesignElement, target: DesignElemen
       underline: source.underline,
       textTransform: source.textTransform,
       listStyle: source.listStyle,
+      gradientFill: source.gradientFill,
       stroke: source.stroke,
       shadow: source.shadow,
     });

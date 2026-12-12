@@ -115,20 +115,20 @@ describe('registry integrity', () => {
     expect(expected).toBe(CURRENT_SCHEMA_VERSION);
   });
 
-  it('upgrades the v4 fixture to exactly the committed v12 fixture', () => {
+  it('upgrades the v4 fixture to exactly the committed v13 fixture', () => {
     const read = (name: string): Record<string, unknown> =>
       JSON.parse(
         readFileSync(fileURLToPath(new URL(`./__fixtures__/${name}`, import.meta.url)), 'utf8'),
       ) as Record<string, unknown>;
     const before = read('schema-v4.json');
-    // The pair is the contract: a v4 document opened today must produce this exact v12 document.
+    // The pair is the contract: a v4 document opened today must produce this exact v13 document.
     // Regenerate the newest fixture only when a migration deliberately changes existing content.
     const result = migrateDocument(before);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.value.document).toEqual(read('schema-v12.json'));
+    expect(result.value.document).toEqual(read('schema-v13.json'));
     expect(result.value.appliedMigrations.map((step) => step.from)).toEqual([
-      4, 5, 6, 7, 8, 9, 10, 11,
+      4, 5, 6, 7, 8, 9, 10, 11, 12,
     ]);
 
     // And the migrated document passes the same validation a stored one does.
@@ -145,8 +145,8 @@ describe('registry integrity', () => {
     const result = migrateDocument(before);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.value.document).toEqual(read('schema-v12.json'));
-    expect(result.value.appliedMigrations.map((step) => step.from)).toEqual([6, 7, 8, 9, 10, 11]);
+    expect(result.value.document).toEqual(read('schema-v13.json'));
+    expect(result.value.appliedMigrations.map((step) => step.from)).toEqual([6, 7, 8, 9, 10, 11, 12]);
 
     // The migrated document still validates, and its text gained the new defaults.
     const parsed = parseDocument(result.value.document);
@@ -166,8 +166,8 @@ describe('registry integrity', () => {
     const result = migrateDocument(before);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.value.document).toEqual(read('schema-v12.json'));
-    expect(result.value.appliedMigrations.map((step) => step.from)).toEqual([7, 8, 9, 10, 11]);
+    expect(result.value.document).toEqual(read('schema-v13.json'));
+    expect(result.value.appliedMigrations.map((step) => step.from)).toEqual([7, 8, 9, 10, 11, 12]);
   });
 
   it('upgrades the v8 fixture one step, changing only the version', () => {
@@ -179,8 +179,8 @@ describe('registry integrity', () => {
     const result = migrateDocument(before);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.value.document).toEqual(read('schema-v12.json'));
-    expect(result.value.appliedMigrations.map((step) => step.from)).toEqual([8, 9, 10, 11]);
+    expect(result.value.document).toEqual(read('schema-v13.json'));
+    expect(result.value.appliedMigrations.map((step) => step.from)).toEqual([8, 9, 10, 11, 12]);
   });
 
   it('upgrades the v9 fixture one step, changing only the version', () => {
@@ -192,8 +192,8 @@ describe('registry integrity', () => {
     const result = migrateDocument(before);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.value.document).toEqual(read('schema-v12.json'));
-    expect(result.value.appliedMigrations.map((step) => step.from)).toEqual([9, 10, 11]);
+    expect(result.value.document).toEqual(read('schema-v13.json'));
+    expect(result.value.appliedMigrations.map((step) => step.from)).toEqual([9, 10, 11, 12]);
   });
 
   it('upgrades the v10 fixture one step, changing only the version', () => {
@@ -205,8 +205,8 @@ describe('registry integrity', () => {
     const result = migrateDocument(before);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.value.document).toEqual(read('schema-v12.json'));
-    expect(result.value.appliedMigrations.map((step) => step.from)).toEqual([10, 11]);
+    expect(result.value.document).toEqual(read('schema-v13.json'));
+    expect(result.value.appliedMigrations.map((step) => step.from)).toEqual([10, 11, 12]);
   });
 
   it('upgrades the v11 fixture one step, changing only the version', () => {
@@ -218,8 +218,8 @@ describe('registry integrity', () => {
     const result = migrateDocument(before);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.value.document).toEqual(read('schema-v12.json'));
-    expect(result.value.appliedMigrations.map((step) => step.from)).toEqual([11]);
+    expect(result.value.document).toEqual(read('schema-v13.json'));
+    expect(result.value.appliedMigrations.map((step) => step.from)).toEqual([11, 12]);
 
     // Animations are optional, so a v11 document gains no fields on the way up.
     const parsed = parseDocument(result.value.document);

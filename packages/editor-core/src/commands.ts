@@ -8,6 +8,7 @@ import type {
   IconElement,
   ImageElement,
   PageGuide,
+  PageTransition,
   PathElement,
   RectElement,
   TextElement,
@@ -32,6 +33,19 @@ export type ElementPatch = Partial<
 export type ReorderTarget = 'front' | 'back' | 'forward' | 'backward' | { index: number };
 
 /**
+ * Editable page settings (speaker notes and playback). `null` clears an optional field;
+ * `undefined` leaves it untouched. The reducer validates the patched page against the schema.
+ */
+export interface PagePatch {
+  /** Speaker notes for the presenter. `null` removes them. */
+  notes?: string | null;
+  /** Seconds on screen in autoplay/video. `null` returns to the computed default. */
+  duration?: number | null;
+  /** Page transition for Present mode and video export. `null` returns to the viewer default. */
+  transition?: PageTransition | null;
+}
+
+/**
  * Every mutation of a document goes through one of these commands. The UI, keyboard
  * shortcuts, AI assistant and (later) collaboration all share the same vocabulary, which
  * keeps history, autosave and validation consistent.
@@ -46,6 +60,7 @@ export type EditorCommand =
    */
   | { type: 'document.replace'; document: DesignDocument }
   | { type: 'page.setBackground'; pageId: string; background: Fill }
+  | { type: 'page.update'; pageId: string; patch: PagePatch }
   | { type: 'page.addGuide'; pageId: string; guide: PageGuide }
   | { type: 'page.updateGuide'; pageId: string; guideId: string; position: number }
   | { type: 'page.removeGuide'; pageId: string; guideId: string }

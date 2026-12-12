@@ -1,9 +1,11 @@
 import type {
   EmbeddedFontFace,
   FontUsage,
+  PdfFontResolver,
   SvgRasterizer,
   TextMeasurer,
-  VideoRecorderFactory,
+  VideoFrameRecorder,
+  VideoRecordingSpec,
 } from '@opencanvas/export';
 
 /**
@@ -23,13 +25,18 @@ export interface ExportServices {
    */
   resolveFontFaces: (usages: readonly FontUsage[]) => Promise<EmbeddedFontFace[]>;
   /**
+   * Resolves one font to TrueType bytes for the vector-text PDF overlay. Optional: without it
+   * (or when it returns null) PDF text falls back to the built-in faces.
+   */
+  resolvePdfFont?: PdfFontResolver;
+  /**
    * Encodes rendered frames into a video file. Undefined in a browser that cannot record
    * (no `MediaRecorder`), which is why the download dialog asks before offering the format.
    */
-  createVideoRecorder?: VideoRecorderFactory;
+  createVideoRecorder?: (spec: VideoRecordingSpec, audio?: Blob) => VideoFrameRecorder;
   /**
    * Encodes rendered frames into a looping GIF. Unlike video this needs no platform API —
    * the encoder is plain JavaScript — so it is present in every browser.
    */
-  createGifRecorder?: VideoRecorderFactory;
+  createGifRecorder?: (spec: VideoRecordingSpec) => VideoFrameRecorder;
 }

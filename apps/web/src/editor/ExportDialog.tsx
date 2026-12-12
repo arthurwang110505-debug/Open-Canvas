@@ -19,6 +19,7 @@ import {
   PenTool,
   Repeat,
   X,
+  Presentation,
 } from 'lucide-react';
 import { useId, useMemo, useState, type ReactNode } from 'react';
 
@@ -67,8 +68,15 @@ const FORMATS: readonly FormatOption[] = [
     kind: 'pdf',
     name: 'PDF',
     tag: 'Document',
-    description: 'One file with a page for each design page.',
+    description: 'One file with a page for each design page — text can stay selectable.',
     icon: <FileText />,
+  },
+  {
+    kind: 'pptx',
+    name: 'PowerPoint',
+    tag: 'Slides',
+    description: 'A slide deck with one slide per page and speaker notes in the notes pane.',
+    icon: <Presentation />,
   },
   {
     kind: 'gif',
@@ -115,8 +123,11 @@ export interface ExportDialogProps {
       scale?: number;
       pageScope?: ExportPageScope;
       transparent?: boolean;
+      vectorText?: boolean;
+      printReady?: boolean;
       fps?: number;
       quality?: VideoQuality;
+      audio?: Blob;
     },
   ) => Promise<ExportOutcome>;
   /**
@@ -148,6 +159,9 @@ export function ExportDialog({
   const [scale, setScale] = useState<number>(RASTER_SCALE);
   const [pageScope, setPageScope] = useState<ExportPageScope>('all');
   const [transparent, setTransparent] = useState<boolean>(false);
+  const [vectorText, setVectorText] = useState<boolean>(true);
+  const [printReady, setPrintReady] = useState<boolean>(false);
+  const [audioFile, setAudioFile] = useState<File | null>(null);
   const [fps, setFps] = useState<number>(30);
   // GIF keeps its own rate: 30 fps makes a file nobody wants to paste, and the offered
   // options differ from video's, so sharing one state would leave no radio selected.
@@ -206,7 +220,11 @@ export function ExportDialog({
                   video.plan.duration,
                 )} · ${videoPageLabel}`
               : 'This design has no pages to record.'
-            : pageScope === 'all'
+            : format === 'pdf'
+              ? `${pageScope === 'all' && pageCount > 1 ? `All ${pageCount} pages` : pageLabel.toLowerCase()} · rendered at ${RASTER_SCALE}×${vectorText ? ' · selectable text' : ''}${printReady ? ' · print-ready (RGB, bleed + crop marks)' : ''}`
+              : format === 'pptx'
+                ? `${pageScope === 'all' && pageCount > 1 ? `All ${pageCount} slides` : '1 slide'} · flattened slides at ${RASTER_SCALE}× with speaker notes`
+                : pageScope === 'all'
               ? `All ${pageCount} ${pageCount === 1 ? 'page' : 'pages'} · rendered as images at ${RASTER_SCALE}×`
               : `${pageLabel} only · rendered as an image at ${RASTER_SCALE}×`;
 
@@ -219,9 +237,11 @@ export function ExportDialog({
     setError(null);
     const outcome = await onExport(format, {
       scale: isRaster ? scale : RASTER_SCALE,
-      pageScope: format === 'pdf' || isAnimated ? pageScope : 'current',
+      pageScope: format === 'pdf' || format === 'pptx' || isAnimated ? pageScope : 'current',
       ...(format === 'png' ? { transparent } : {}),
+      ...(format === 'pdf' ? { vectorText, printReady } : {}),
       ...(isVideo ? { fps, quality } : {}),
+      ...(isVideo && audioFile ? { audio: audioFile } : {}),
       ...(isGif ? { fps: gifFps } : {}),
     });
     if (outcome.ok) onClose();
@@ -346,6 +366,62 @@ export function ExportDialog({
                   ))}
                 </div>
               </div>
+            ) : null}
+
+            {format === 'video' ? (
+              <div className="rounded-xl border border-border bg-panel px-3 py-2.5">
+                <span className="block text-sm font-medium">Soundtrack (optional)</span>
+                <span className="mt-0.5 block text-xs leading-relaxed text-muted-foreground">
+                  Mixes an uploaded audio file into the recording. Leave empty for a silent video.
+                </span>
+                <label className="mt-2 flex cursor-pointer items-center gap-2 text-xs">
+                  <input
+                    type="file"
+                    accept="audio/*"
+                    className="block w-full text-xs file:mr-2 file:rounded-lg file:border-0 file:bg-primary/10 file:px-2.5 file:py-1.5 file:text-xs file:font-medium file:text-primary"
+                    onChange={(event) => setAudioFile(event.target.files?.[0] ?? null)}
+                  />
+                </label>
+                {audioFile ? (
+                  <p className="mt-1.5 text-xs text-muted-foreground">
+                    Soundtrack: {audioFile.name}
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
+
+            {format === 'pdf' ? (
+              <>
+                <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-border bg-panel px-3 py-2.5">
+                  <input
+                    type="checkbox"
+                    checked={vectorText}
+                    onChange={(event) => setVectorText(event.target.checked)}
+                    className="mt-0.5 size-4 shrink-0 accent-primary"
+                  />
+                  <span>
+                    <span className="block text-sm font-medium">Selectable text</span>
+                    <span className="mt-0.5 block text-xs leading-relaxed text-muted-foreground">
+                      Draws plain text as real PDF text, so it can be copied and searched. Text
+                      with effects stays as artwork.
+                    </span>
+                  </span>
+                </label>
+                <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-border bg-panel px-3 py-2.5">
+                  <input
+                    type="checkbox"
+                    checked={printReady}
+                    onChange={(event) => setPrintReady(event.target.checked)}
+                    className="mt-0.5 size-4 shrink-0 accent-primary"
+                  />
+                  <span>
+                    <span className="block text-sm font-medium">Print-ready (bleed + crop marks)</span>
+                    <span className="mt-0.5 block text-xs leading-relaxed text-muted-foreground">
+                      Adds a 3 mm bleed and crop marks for professional printing. Colour stays RGB.
+                    </span>
+                  </span>
+                </label>
+              </>
             ) : null}
 
             {format === 'png' ? (

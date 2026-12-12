@@ -1,7 +1,8 @@
 import { Button, TooltipProvider } from '@opencanvas/ui';
 import { LoaderCircle } from 'lucide-react';
-import { Suspense, lazy } from 'react';
+import { Suspense, lazy, useEffect } from 'react';
 
+import { loadCustomFonts } from './fonts/customFonts';
 import { useThemeEffect } from './useAppTheme';
 import { Dashboard } from './projects/Dashboard';
 import type { ProjectsServices } from './projects/ProjectsContext';
@@ -82,6 +83,12 @@ export interface AppProps {
  * (`#/design/<id>`). No account, server or AI is involved — everything is local.
  */
 export function App({ projects }: AppProps = {}) {
+  // Uploaded fonts are registered with FontFace as soon as the app starts, so the canvas,
+  // Present mode and every exporter measure them from the first frame.
+  useEffect(() => {
+    void loadCustomFonts();
+  }, []);
+
   useThemeEffect();
   return (
     <TooltipProvider>

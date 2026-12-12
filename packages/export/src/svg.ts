@@ -50,6 +50,8 @@ interface RenderContext {
   animations: boolean;
   /** Seconds into playback to draw, for video frames. Undefined renders the finished page. */
   animationTime?: number;
+  /** Filters out text the caller redraws as real text elsewhere (vector PDF). */
+  hideText?: (element: TextElement) => boolean;
 }
 
 export interface SvgPageOptions {
@@ -78,6 +80,12 @@ export interface SvgPageOptions {
   resolveImageHref?: ImageHrefResolver;
   /** Enables word wrapping to the element width, matching the canvas. */
   measureText?: TextMeasurer;
+  /**
+   * Omits the text of elements this predicate accepts. A caller that draws those elements as
+   * real text itself (the vector-text PDF overlay) uses this so text is never painted twice;
+   * text with effects the predicate rejects stays in the raster where it renders correctly.
+   */
+  hideText?: (element: TextElement) => boolean;
   /**
    * Fonts to embed as `@font-face` rules. Data URLs make the SVG self-contained, so it keeps the
    * document's typefaces when opened elsewhere and when rasterized for PNG/PDF, where the page's
@@ -223,6 +231,7 @@ export function iconSvgMarkup(element: IconElement): string {
 }
 
 function renderText(element: TextElement, context: RenderContext): string {
+  if (context.hideText?.(element)) return '';
   const lines = wrapTextLines(element, context.measure);
   const anchor = textAnchor(element.textAlign);
   const x = anchor === 'middle' ? element.width / 2 : anchor === 'end' ? element.width : 0;
@@ -261,7 +270,7 @@ function renderText(element: TextElement, context: RenderContext): string {
     element.fontSize,
   )}" font-weight="${element.fontWeight}"${
     element.fontStyle === 'italic' ? ' font-style="italic"' : ''
-  }${spacing}${decoration} fill="${escapeXml(element.color)}"${stroke}${filter} text-anchor="${anchor}" xml:space="preserve">
+  }${spacing}${decoration}${fillAttributes(element.gradientFill ?? { type: 'solid', color: element.color }, context)}${stroke}${filter} text-anchor="${anchor}" xml:space="preserve">
 ${spans}
     </text>`;
 }
@@ -272,6 +281,9 @@ function imageFilterStyle(filters: ImageElement['filters'] | undefined): string 
   if (filters.brightness !== 100) parts.push(`brightness(${filters.brightness}%)`);
   if (filters.contrast !== 100) parts.push(`contrast(${filters.contrast}%)`);
   if (filters.saturate !== 100) parts.push(`saturate(${filters.saturate}%)`);
+  if (filters.grayscale) parts.push(`grayscale(${filters.grayscale}%)`);
+  if (filters.sepia) parts.push(`sepia(${filters.sepia}%)`);
+  if (filters.hueRotate) parts.push(`hue-rotate(${formatNumber(filters.hueRotate)}deg)`);
   if (filters.blur) parts.push(`blur(${formatNumber(filters.blur)}px)`);
   if (parts.length === 0) return '';
   return ` style="filter: ${parts.join(' ')};"`;
@@ -447,6 +459,12 @@ function blurFilterAttribute(context: RenderContext, deviation: number): string 
   return ` filter="url(#${id})"`;
 }
 
+/** Clickable links (Canva "Link"): the element's `<g>` is wrapped in an SVG `<a>`. */
+function withLink(element: DesignElement, markup: string): string {
+  if (!element.link) return markup;
+  return `  <a href="${escapeXml(element.link)}">\n${markup}\n  </a>`;
+}
+
 function renderElement(element: DesignElement, context: RenderContext): string {
   const state = frameState(element, context);
   const transform = elementTransform(element, state);
@@ -457,7 +475,10 @@ function renderElement(element: DesignElement, context: RenderContext): string {
   if (element.type === 'group') {
     const inner = element.children.map((child) => renderElement(child, context)).join('\n');
     // Group itself is a container; its children are already positioned relative to group's origin
-    return `  <g transform="${transform}"${opacity}${blur}${animate}>\n${inner}\n  </g>`;
+    return withLink(
+      element,
+      `  <g transform="${transform}"${opacity}${blur}${animate}>\n${inner}\n  </g>`,
+    );
   }
   let shape: string;
   switch (element.type) {
@@ -483,9 +504,12 @@ function renderElement(element: DesignElement, context: RenderContext): string {
       shape = renderFrame(element, context);
       break;
   }
-  return `  <g transform="${transform}"${opacity}${blur}${animate}>
+  return withLink(
+    element,
+    `  <g transform="${transform}"${opacity}${blur}${animate}>
 ${shape}
-  </g>`;
+  </g>`,
+  );
 }
 
 /**
@@ -548,6 +572,7 @@ export async function renderPageToSvg(
   const context: RenderContext = {
     hrefs,
     ...(options.measureText ? { measure: options.measureText } : {}),
+    ...(options.hideText ? { hideText: options.hideText } : {}),
     assets: document.assets,
     gradientIds: new Map(),
     gradients: [],

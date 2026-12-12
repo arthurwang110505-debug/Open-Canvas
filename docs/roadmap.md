@@ -64,6 +64,30 @@ Next in Phase C: the remaining quick gestures (C4) and the remaining items in th
 local brand kit (C7) and Magic Resize (C8) shipped in later UI/UX sprints (see
 [ui-ux-canva-improvement-plan.md](ui-ux-canva-improvement-plan.md)).
 
+## Schema v13 capability pass (2026-12-12, done)
+
+Closing the local 🟡 gaps from [canva-gap-analysis-2026-12.md](canva-gap-analysis-2026-12.md)
+(schema v13, one additive migration; 1016 tests across 99 files, typecheck and lint clean):
+
+- [x] Element hyperlinks (`link`) — validated field, clickable in Present/Share (SVG `<a>`),
+      PDF URI link annotations
+- [x] Image filter presets + Auto-enhance; grayscale/sepia/hue-rotate sliders
+- [x] Gradient text fill (`gradientFill`) and text effect presets (Lift/Glow/Hard shadow)
+- [x] Presenter view: speaker notes, talk timer, autoplay with per-page duration, per-page
+      transitions (fade/slide/none)
+- [x] QR code generator (editable dark-module rectangle groups)
+- [x] Scatter and radar charts with data-editor round-trips
+- [x] Selectable-text PDF (font embedding via woff2→TTF; effect text stays rasterised)
+- [x] Print-ready PDF: bleed + crop marks (RGB — CMYK is not attempted, honestly labelled)
+- [x] PPTX export: flattened slides at exact proportions + speaker notes
+- [x] Video export honours per-page durations/transitions (canvas blend) + uploaded soundtrack
+- [x] Trash/restore with 30-day auto-purge
+- [x] Custom font upload (ttf/otf/woff/woff2, FontFace + export embedding)
+
+Deliberately skipped in this pass (documented in the gap analysis, not deferred silently):
+curved text, word cloud, CSV bulk-create, per-page canvas sizes, temperature/tint/vignette
+filters.
+
 ## Milestone 4 — AI assistant
 
 - [ ] Provider abstraction (hosted service + user-supplied keys stored locally)

@@ -8,6 +8,7 @@ import {
   type FrameShape,
   type IconElement,
   type ImageElement,
+  type ImageFilters,
   type ImageFit,
   type PathElement,
   type PathPoint,
@@ -230,7 +231,8 @@ export interface TextFabricProps extends CommonFabricProps {
   textTransform: TextTransform;
   /** Marker drawn before each rendered line; the stored text is never prefixed. */
   listStyle: ListStyle;
-  fill: string;
+  /** Solid color or gradient data (Canva gradient text); the adapter paints gradients. */
+  fill: FabricFill;
   /** Outline around the glyphs; empty string means no outline. */
   stroke: string;
   strokeWidth: number;
@@ -421,7 +423,7 @@ export function textToFabricProps(element: TextElement): TextFabricProps {
     underline: element.underline,
     textTransform: element.textTransform,
     listStyle: element.listStyle,
-    fill: element.color,
+    fill: element.gradientFill ? fillToFabric(element.gradientFill) : element.color,
     stroke: element.stroke?.color ?? '',
     strokeWidth: element.stroke?.width ?? 0,
     shadow: element.shadow
@@ -436,16 +438,14 @@ export function textToFabricProps(element: TextElement): TextFabricProps {
   };
 }
 
-export function imageCssFilter(filters: {
-  brightness: number;
-  contrast: number;
-  saturate: number;
-  blur: number;
-}): string {
+export function imageCssFilter(filters: ImageFilters): string {
   const parts: string[] = [];
   if (filters.brightness !== 100) parts.push(`brightness(${filters.brightness}%)`);
   if (filters.contrast !== 100) parts.push(`contrast(${filters.contrast}%)`);
   if (filters.saturate !== 100) parts.push(`saturate(${filters.saturate}%)`);
+  if (filters.grayscale) parts.push(`grayscale(${filters.grayscale}%)`);
+  if (filters.sepia) parts.push(`sepia(${filters.sepia}%)`);
+  if (filters.hueRotate) parts.push(`hue-rotate(${filters.hueRotate}deg)`);
   if (filters.blur) parts.push(`blur(${filters.blur}px)`);
   return parts.join(' ') || 'none';
 }

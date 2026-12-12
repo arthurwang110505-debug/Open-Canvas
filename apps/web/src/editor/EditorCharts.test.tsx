@@ -7,6 +7,8 @@ import { describe, expect, it } from 'vitest';
 import { EditorPage } from './EditorPage';
 import { activateSidebarTab, openPropertiesPanel } from './testHelpers';
 import { buildChartGroup } from './elements/charts';
+import { parseChartGroup, regenerateChartGroup } from './elements/chartData';
+import { buildQrGroup, qrDarkRuns } from './elements/qr';
 import { buildGridGroup } from './elements/grids';
 import {
   arrowPoints,
@@ -89,10 +91,12 @@ describe('shape geometry (Sprint 4)', () => {
 });
 
 describe('chart and grid builders (Sprint 4)', () => {
-  it('ships 5 charts and 7 grids', () => {
-    expect(CHART_ITEMS).toHaveLength(5);
+  it('ships 7 charts and 7 grids', () => {
+    expect(CHART_ITEMS).toHaveLength(7);
     expect(GRID_ITEMS).toHaveLength(7);
-    expect(CHART_ITEMS.map((item) => item.kind)).toEqual(expect.arrayContaining(['donut', 'area']));
+    expect(CHART_ITEMS.map((item) => item.kind)).toEqual(
+      expect.arrayContaining(['donut', 'area', 'scatter', 'radar']),
+    );
     expect(GRID_ITEMS.map((item) => item.kind)).toEqual(
       expect.arrayContaining(['grid-2x3', 'grid-stack-2', 'grid-feature-3']),
     );
@@ -232,5 +236,78 @@ describe('elements panel — charts and grids (Sprint 4)', () => {
     // 30% of a 1080 square, centred — same placement as every other shape.
     expect(within(properties).getByLabelText('Width')).toHaveValue('324');
     expect(screen.getByRole('button', { name: 'Undo' })).toBeEnabled();
+  });
+});
+
+describe('scatter, radar and QR (schema v13)', () => {
+  const makeDoc = (group: ReturnType<typeof buildChartGroup>) => {
+    const document = createBlankDocument({ id: 'doc_new_kind', name: 'New kinds', now: fixedDate });
+    document.pages[0]!.elements.push(group);
+    return document;
+  };
+
+  it('builds a scatter chart with dots, axes, values and labels', () => {
+    const group = buildChartGroup('scatter', { width: 1080, height: 1080 });
+    expect(group.name).toBe('Scatter chart');
+    const dots = group.children.filter((child) => child.type === 'ellipse');
+    expect(dots).toHaveLength(5);
+    const paths = group.children.filter((child) => child.type === 'path');
+    expect(paths).toHaveLength(2); // the two axes
+    expect(validateDocument(makeDoc(group)).ok).toBe(true);
+  });
+
+  it('builds a radar chart with rings, spokes and a data polygon', () => {
+    const group = buildChartGroup('radar', { width: 1080, height: 1080 });
+    expect(group.name).toBe('Radar chart');
+    const paths = group.children.filter((child) => child.type === 'path');
+    expect(paths).toHaveLength(10); // 4 rings + 5 spokes + 1 data polygon
+    const texts = group.children.filter((child) => child.type === 'text');
+    expect(texts).toHaveLength(10); // value + axis label per vertex
+    expect(validateDocument(makeDoc(group)).ok).toBe(true);
+  });
+
+  it('parses and regenerates scatter and radar data', () => {
+    for (const kind of ['scatter', 'radar'] as const) {
+      const group = buildChartGroup(kind, { width: 1080, height: 1080 });
+      const parsed = parseChartGroup(group);
+      expect(parsed?.kind).toBe(kind);
+      expect(parsed?.data).toHaveLength(5);
+      const next = parsed!.data.map((d) => ({ ...d, value: d.value + 5 }));
+      const rebuilt = regenerateChartGroup(group, next);
+      expect(rebuilt.id).toBe(group.id);
+      const reparsed = parseChartGroup(rebuilt);
+      expect(reparsed?.data.map((d) => d.value)).toEqual(next.map((d) => d.value));
+    }
+  });
+
+  it('encodes QR codes as merged dark-module runs', () => {
+    const grid = qrDarkRuns('https://opencanvas.app');
+    expect(grid).not.toBeNull();
+    expect(grid!.modules).toBeGreaterThanOrEqual(21);
+    expect(grid!.modules % 2).toBe(1);
+    const covered = grid!.runs.reduce((sum, run) => sum + run.length, 0);
+    expect(covered).toBeGreaterThan((grid!.modules * grid!.modules) / 8);
+    expect(qrDarkRuns('   ')).toBeNull();
+    expect(qrDarkRuns('x'.repeat(700))).toBeNull();
+  });
+
+  it('inserts a QR code group that validates against the schema', () => {
+    const group = buildQrGroup('https://opencanvas.app', { width: 1080, height: 1080 });
+    expect(group.name).toBe('QR code');
+    expect(group.children.length).toBeGreaterThan(50);
+    expect(group.children.every((child) => child.type === 'rect')).toBe(true);
+    expect(validateDocument(makeDoc(group)).ok).toBe(true);
+  });
+
+  it('adds a QR code from the elements panel', async () => {
+    const doc = createBlankDocument({ id: 'doc_qr', name: 'QR', now: fixedDate });
+    const { user } = renderEditor(doc);
+    await activateSidebarTab(user, 'Elements');
+    await user.type(screen.getByLabelText('QR code content'), 'https://example.com/menu');
+    await user.click(screen.getByRole('button', { name: 'Add QR code' }));
+
+    await activateSidebarTab(user, 'Layers');
+    const layers = screen.getByRole('tabpanel', { name: 'Layers' });
+    expect(within(layers).getByText('QR code')).toBeInTheDocument();
   });
 });

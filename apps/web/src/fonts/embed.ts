@@ -1,6 +1,8 @@
-import type { EmbeddedFontFace, FontUsage } from '@opencanvas/export';
+import type { EmbeddedFontFace, FontUsage, PdfFontRequest } from '@opencanvas/export';
+import { decompress as woff2ToTtf } from 'wawoff2';
 
 import { fontFacesFor, type BundledFontFace } from './catalog';
+import { lookupCustomFont } from './customFonts';
 
 /** Reads a bundled font file. Injectable so tests do not need `fetch` or real assets. */
 export type FontFileLoader = (url: string) => Promise<Uint8Array>;
@@ -78,6 +80,21 @@ export async function resolveFontFaces(
 ): Promise<EmbeddedFontFace[]> {
   const resolved = new Map<string, EmbeddedFontFace>();
   for (const usage of usages) {
+    // An uploaded font takes precedence over the bundled catalog of the same family.
+    const custom = await lookupCustomFont(usage.family, usage.weight, usage.style);
+    if (custom) {
+      const key = `${usage.family}\u0000${custom.style}\u0000${custom.weight}\u0000custom`;
+      if (!resolved.has(key)) {
+        resolved.set(key, {
+          family: usage.family,
+          weight: String(custom.weight),
+          style: custom.style,
+          format: custom.format,
+          data: bytesToBase64(custom.bytes),
+        });
+      }
+      continue;
+    }
     const face = pickFace(fontFacesFor(usage.family), usage.weight, usage.style);
     if (!face) continue;
     const key = `${usage.family}\u0000${face.style}\u0000${face.weight}\u0000${face.url}`;
@@ -111,4 +128,31 @@ export async function ensureFontsLoaded(usages: readonly FontUsage[]): Promise<v
       fonts.load(`${usage.style} ${usage.weight} 16px "${usage.family}"`).catch(() => []),
     ),
   );
+}
+
+/**
+ * Resolves a document font to TrueType bytes for the vector-text PDF (jsPDF embeds TTF only).
+ * Bundled faces ship as woff2, so they are decompressed on the way. Fonts OpenCanvas does not
+ * bundle return null and the PDF falls back to its built-in faces.
+ */
+export async function resolveTtfFont(
+  request: PdfFontRequest,
+  load: FontFileLoader = fetchFontFile,
+): Promise<Uint8Array | null> {
+  // Uploaded fonts first: a plain TTF/OTF needs no conversion, woff2 is decompressed, and
+  // woff (not woff2) has no converter here — null falls back to the PDF's built-in faces.
+  const custom = await lookupCustomFont(
+    request.fontFamily,
+    request.fontWeight,
+    request.fontStyle,
+  );
+  if (custom) {
+    if (custom.format === 'truetype') return custom.bytes;
+    if (custom.format === 'woff2') return woff2ToTtf(custom.bytes);
+    return null;
+  }
+  const face = pickFace(fontFacesFor(request.fontFamily), request.fontWeight, request.fontStyle);
+  if (!face) return null;
+  const bytes = await loadBytes(face.url, load);
+  return woff2ToTtf(bytes);
 }

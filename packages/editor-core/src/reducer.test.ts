@@ -385,4 +385,120 @@ describe('applyCommand', () => {
     );
     expect(updated.pages[0]?.background).toEqual({ type: 'solid', color: '#123456' });
   });
+
+  it('updates page notes and playback settings in one undoable step', () => {
+    const { doc, pageId } = fixture();
+    const updated = expectOk(
+      applyCommand(doc, {
+        type: 'page.update',
+        pageId,
+        patch: { notes: 'Greet the audience', duration: 6, transition: 'fade' },
+      }),
+    );
+    expect(updated.pages[0]).toMatchObject({ notes: 'Greet the audience', duration: 6, transition: 'fade' });
+
+    // `null` clears optional settings again; `undefined` leaves the rest alone.
+    const cleared = expectOk(
+      applyCommand(updated, {
+        type: 'page.update',
+        pageId,
+        patch: { notes: null, duration: null, transition: null },
+      }),
+    );
+    expect(cleared.pages[0]?.notes).toBeUndefined();
+    expect(cleared.pages[0]?.duration).toBeUndefined();
+    expect(cleared.pages[0]?.transition).toBeUndefined();
+  });
+
+  it('rejects invalid page settings instead of storing them', () => {
+    const { doc, pageId } = fixture();
+    const badDuration = applyCommand(doc, {
+      type: 'page.update',
+      pageId,
+      patch: { duration: 0.1 },
+    });
+    expect(badDuration.ok).toBe(false);
+    const badTransition = applyCommand(doc, {
+      type: 'page.update',
+      pageId,
+      patch: { transition: 'bounce' as never },
+    });
+    expect(badTransition.ok).toBe(false);
+    const missingPage = applyCommand(doc, {
+      type: 'page.update',
+      pageId: 'page_missing',
+      patch: { notes: 'x' },
+    });
+    expect(missingPage.ok).toBe(false);
+  });
+
+  it('accepts element links and gradient text fills through element.update', () => {
+    const { doc, pageId } = fixture();
+    const withLink = expectOk(
+      applyCommand(doc, {
+        type: 'element.add',
+        pageId,
+        element: { ...createRectElement({ id: 'linked', x: 0, y: 0 }), link: 'https://example.com' },
+      }),
+    );
+    const gradient = expectOk(
+      applyCommand(withLink, {
+        type: 'element.update',
+        pageId,
+        elementId: 'linked',
+        patch: {
+          gradientFill: {
+            type: 'linear',
+            angle: 180,
+            stops: [
+              { offset: 0, color: '#000000' },
+              { offset: 1, color: '#ffffff' },
+            ],
+          },
+        },
+      }),
+    );
+    const element = gradient.pages[0]?.elements.find((el) => el.id === 'linked');
+    expect(element?.type).toBe('rect');
+    // A gradient fill does not apply to a rect and is stripped from the patch.
+    expect(element && 'gradientFill' in element).toBe(false);
+
+    // A javascript: link is rejected by the schema.
+    const rejected = applyCommand(doc, {
+      type: 'element.add',
+      pageId,
+      element: { ...createRectElement({ id: 'evil', x: 0, y: 0 }), link: 'javascript:alert(1)' },
+    });
+    expect(rejected.ok).toBe(false);
+
+    // Gradient text fills reach text elements through the same patch path.
+    const text = expectOk(
+      applyCommand(doc, {
+        type: 'element.add',
+        pageId,
+        element: createTextElement({ id: 'grad-text', text: 'Hi', color: '#112233' }),
+      }),
+    );
+    const gradientText = expectOk(
+      applyCommand(text, {
+        type: 'element.update',
+        pageId,
+        elementId: 'grad-text',
+        patch: {
+          gradientFill: {
+            type: 'radial',
+            stops: [
+              { offset: 0, color: '#000000' },
+              { offset: 1, color: '#ffffff' },
+            ],
+          },
+        },
+      }),
+    );
+    const gradEl = gradientText.pages[0]?.elements.find((el) => el.id === 'grad-text');
+    if (gradEl?.type === 'text') {
+      expect(gradEl.color).toBe('#112233');
+      expect(gradEl.gradientFill?.type).toBe('radial');
+    }
+  });
 });

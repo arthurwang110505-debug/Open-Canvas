@@ -70,8 +70,10 @@
     "@opencanvas/storage": "workspace:*",
     "@opencanvas/ui": "workspace:*",
     "lucide-react": "^1.57.0",
+    "qrcode-generator": "^2.0.4",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
+    "wawoff2": "^2.0.1",
     "zustand": "^5.0.15"
   },
   "devDependencies": {

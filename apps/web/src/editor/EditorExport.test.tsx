@@ -128,7 +128,11 @@ describe('exporting a design', () => {
       'aria-checked',
       'true',
     );
-    expect(within(dialog).getByText(/rendered as images at 2×/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/rendered at 2× · selectable text/)).toBeInTheDocument();
+    expect(within(dialog).getByRole('checkbox', { name: /Selectable text/ })).toBeChecked();
+    expect(
+      within(dialog).getByRole('checkbox', { name: /Print-ready/ }),
+    ).not.toBeChecked();
 
     // Choosing a larger size updates the stated output dimensions immediately.
     await user.click(within(dialog).getByRole('radio', { name: /PNG/ }));

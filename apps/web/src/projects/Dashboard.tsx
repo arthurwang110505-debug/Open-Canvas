@@ -15,6 +15,7 @@ import {
   Search,
   Sparkles,
   Star,
+  Trash2,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 
@@ -26,7 +27,11 @@ import { TemplatePreviewModal } from '../templates/TemplatePreviewModal';
 import {
   createProject,
   createProjectFromTemplate,
-  deleteProject,
+  deleteProjectForever,
+  purgeDeletedProjects,
+  restoreProject,
+  softDeleteProject,
+  TRASH_RETENTION_DAYS,
   duplicateProject,
   renameProject,
 } from './actions';
@@ -63,6 +68,11 @@ function viewHeading(
 ): { title: string; subtitle: string } {
   if (view === 'starred')
     return { title: 'Starred designs', subtitle: 'Your favorite work, all in one place.' };
+  if (view === 'trash')
+    return {
+      title: 'Trash',
+      subtitle: `Deleted designs are removed for good after ${String(TRASH_RETENTION_DAYS)} days.`,
+    };
   const folderId = viewFolderId(view);
   if (folderId) {
     const folder = folders.find((candidate) => candidate.id === folderId);
@@ -131,10 +141,15 @@ export function Dashboard() {
       if (result.ok) setOrganizationSnapshot(result.value);
       else setActionError(result.error.message);
     });
+    // The retention sweep keeps the 30-day trash promise without a background job.
+    void purgeDeletedProjects(store, organization).then((result) => {
+      if (cancelled || !result.ok || result.value.length === 0) return;
+      void refresh();
+    });
     return () => {
       cancelled = true;
     };
-  }, [applyListResult, organization, store]);
+  }, [applyListResult, organization, refresh, store]);
 
   const closeCreateDesign = useCallback(() => {
     setShowCreateDesign(false);
@@ -236,18 +251,41 @@ export function Dashboard() {
   const onDelete = async (projectId: string): Promise<boolean> => {
     setBusy(`delete:${projectId}`);
     setActionError(null);
-    const removed = await deleteProject(store, projectId);
-    if (!removed.ok) {
-      setBusy(null);
-      setActionError(removed.error.message);
+    const trashed = await softDeleteProject(organization, projectId);
+    setBusy(null);
+    if (!trashed.ok) {
+      setActionError(trashed.error.message);
       return false;
     }
-    const metadataRemoved = await organization.removeProject(projectId);
-    setBusy(null);
-    if (!metadataRemoved.ok) setActionError(metadataRemoved.error.message);
     await refresh();
-    setNotice('Design deleted.');
+    setNotice('Design moved to Trash.');
     return true;
+  };
+
+  const onRestore = async (projectId: string) => {
+    setBusy(`restore:${projectId}`);
+    setActionError(null);
+    const restored = await restoreProject(organization, projectId);
+    setBusy(null);
+    if (!restored.ok) {
+      setActionError(restored.error.message);
+      return;
+    }
+    await refresh();
+    setNotice('Design restored.');
+  };
+
+  const onDeleteForever = async (projectId: string) => {
+    setBusy(`purge:${projectId}`);
+    setActionError(null);
+    const removed = await deleteProjectForever(store, organization, projectId);
+    setBusy(null);
+    if (!removed.ok) {
+      setActionError(removed.error.message);
+      return;
+    }
+    await refresh();
+    setNotice('Design deleted forever.');
   };
 
   const onToggleStar = async (projectId: string, starred: boolean) => {
@@ -363,6 +401,10 @@ export function Dashboard() {
     () => organizationSnapshot.projects.filter((metadata) => metadata.starred).length,
     [organizationSnapshot.projects],
   );
+  const trashCount = useMemo(
+    () => organizationSnapshot.projects.filter((metadata) => metadata.deletedAt).length,
+    [organizationSnapshot.projects],
+  );
 
   const filteredProjects = useMemo(() => {
     if (list.status !== 'ready') return [];
@@ -370,6 +412,10 @@ export function Dashboard() {
     const query = searchQuery.trim().toLocaleLowerCase();
     const matches = list.projects.filter((project) => {
       const metadata = metadataByProject.get(project.id);
+      // The trash lists only deleted designs; every other view hides them.
+      if (activeView === 'trash') {
+        if (!metadata?.deletedAt) return false;
+      } else if (metadata?.deletedAt) return false;
       if (activeView === 'starred' && !metadata?.starred) return false;
       if (folderId && metadata?.folderId !== folderId) return false;
       if (
@@ -424,9 +470,71 @@ export function Dashboard() {
     </ul>
   );
 
-  const isProjectView = activeView === 'projects' || activeView === 'starred' || folderId !== null;
+  const renderTrashList = (projects: readonly ProjectSummary[]) => {
+    if (projects.length === 0) {
+      return (
+        <EmptyState
+          icon={<Trash2 />}
+          title={searchQuery.trim() ? 'No matches' : 'Trash is empty'}
+          description={
+            searchQuery.trim()
+              ? `No deleted designs match “${searchQuery.trim()}”.`
+              : `Deleted designs stay here for ${String(TRASH_RETENTION_DAYS)} days before they are removed for good.`
+          }
+          className="px-6 py-12"
+        />
+      );
+    }
+    return (
+      <ul aria-label="Trashed designs" className="flex list-none flex-col gap-2 p-0">
+        {projects.map((project) => {
+          const deletedAt = metadataByProject.get(project.id)?.deletedAt;
+          const deletedOn = deletedAt ? new Date(deletedAt) : null;
+          return (
+            <li
+              key={project.id}
+              className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-panel px-4 py-3"
+            >
+              <div className="min-w-0 flex-1">
+                <h2 className="truncate text-sm font-medium">{project.name}</h2>
+                <p className="text-xs text-muted-foreground">
+                  {deletedOn && !Number.isNaN(deletedOn.getTime())
+                    ? `Deleted ${deletedOn.toLocaleDateString()}`
+                    : 'Deleted recently'}
+                  {' · removed for good after '}
+                  {String(TRASH_RETENTION_DAYS)} days
+                </p>
+              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={busy !== null}
+                onClick={() => void onRestore(project.id)}
+              >
+                Restore
+              </Button>
+              <Button
+                variant="destructive"
+                size="sm"
+                disabled={busy !== null}
+                onClick={() => void onDeleteForever(project.id)}
+              >
+                Delete forever
+              </Button>
+            </li>
+          );
+        })}
+      </ul>
+    );
+  };
+
+  const isProjectView =
+    activeView === 'projects' ||
+    activeView === 'starred' ||
+    activeView === 'trash' ||
+    folderId !== null;
   const pageHeading =
-    activeView === 'starred'
+    activeView === 'starred' || activeView === 'trash'
       ? viewHeading(activeView, organizationSnapshot.folders)
       : currentFolder
         ? viewHeading(activeView, organizationSnapshot.folders)
@@ -441,6 +549,7 @@ export function Dashboard() {
         folders={organizationSnapshot.folders}
         projectCount={list.status === 'ready' ? list.projects.length : 0}
         starredCount={starredCount}
+        trashCount={trashCount}
         folderCounts={folderCounts}
         onChangeView={changeView}
         onCreateDesign={openCreateDesign}
@@ -671,9 +780,11 @@ export function Dashboard() {
                     <p className="text-xs font-semibold uppercase tracking-[0.14em] text-primary">
                       {activeView === 'starred'
                         ? 'Favorites'
-                        : currentFolder
-                          ? 'Folder'
-                          : 'Workspace'}
+                        : activeView === 'trash'
+                          ? 'Recycle'
+                          : currentFolder
+                            ? 'Folder'
+                            : 'Workspace'}
                     </p>
                     <h1
                       id="projects-heading"
@@ -683,12 +794,14 @@ export function Dashboard() {
                     </h1>
                     <p className="mt-1 text-sm text-muted-foreground">{pageHeading.subtitle}</p>
                   </div>
-                  <Button
-                    onClick={() => setShowCreateDesign(true)}
-                    className="self-start rounded-full sm:self-auto"
-                  >
-                    <Sparkles className="size-4" /> Create a design
-                  </Button>
+                  {activeView === 'trash' ? null : (
+                    <Button
+                      onClick={() => setShowCreateDesign(true)}
+                      className="self-start rounded-full sm:self-auto"
+                    >
+                      <Sparkles className="size-4" /> Create a design
+                    </Button>
+                  )}
                 </div>
 
                 {list.status === 'ready' && list.projects.length > 0 ? (
@@ -747,7 +860,8 @@ export function Dashboard() {
                     </Button>
                   </div>
                 ) : null}
-                {list.status === 'ready' && list.projects.length === 0 ? (
+                {activeView === 'trash' ? renderTrashList(filteredProjects) : null}
+                {activeView !== 'trash' && list.status === 'ready' && list.projects.length === 0 ? (
                   <EmptyState
                     icon={<Folder />}
                     title="No designs yet"
@@ -775,10 +889,14 @@ export function Dashboard() {
                     }
                   />
                 ) : null}
-                {list.status === 'ready' && list.projects.length > 0 && filteredProjects.length > 0
+                {activeView !== 'trash' &&
+                list.status === 'ready' &&
+                list.projects.length > 0 &&
+                filteredProjects.length > 0
                   ? renderProjectGrid(filteredProjects)
                   : null}
-                {list.status === 'ready' &&
+                {activeView !== 'trash' &&
+                list.status === 'ready' &&
                 list.projects.length > 0 &&
                 filteredProjects.length === 0 ? (
                   <EmptyState

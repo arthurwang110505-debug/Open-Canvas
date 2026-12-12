@@ -133,4 +133,40 @@ describe('project organization storage', () => {
       });
     },
   );
+
+  it.each(['memory', 'indexeddb'])(
+    '%s keeps trashed projects until they are restored or purged',
+    async (backend) => {
+      const stores = makeStores();
+      const store = stores.find((candidate) => candidate.name === backend)?.store;
+      if (!store) throw new Error(`Missing ${backend} store`);
+
+      // Soft delete keeps the record alive even with no star and no folder.
+      const trashed = await store.setDeleted('doc_a', '2026-12-01T10:00:00.000Z');
+      expect(trashed.ok).toBe(true);
+      if (!trashed.ok) return;
+      expect(trashed.value.deletedAt).toBe('2026-12-01T10:00:00.000Z');
+      let snapshot = await store.load();
+      expect(snapshot.ok).toBe(true);
+      if (!snapshot.ok) return;
+      expect(snapshot.value.projects.map((project) => project.projectId)).toEqual(['doc_a']);
+
+      // Starring a trashed project keeps the trash flag.
+      const starred = await store.setStarred('doc_a', true);
+      expect(starred.ok).toBe(true);
+      if (!starred.ok) return;
+      expect(starred.value.deletedAt).toBe('2026-12-01T10:00:00.000Z');
+
+      // Restoring clears the flag; the now-unstarred, unfiled record is dropped.
+      const restored = await store.setDeleted('doc_a', null);
+      expect(restored.ok).toBe(true);
+      if (!restored.ok) return;
+      expect(restored.value.deletedAt).toBeNull();
+      await store.setStarred('doc_a', false);
+      snapshot = await store.load();
+      expect(snapshot.ok).toBe(true);
+      if (!snapshot.ok) return;
+      expect(snapshot.value.projects).toEqual([]);
+    },
+  );
 });

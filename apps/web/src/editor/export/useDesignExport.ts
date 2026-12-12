@@ -6,6 +6,7 @@ import {
   DEFAULT_VIDEO_FPS,
   gifFrameSize,
   renderDocumentToPdf,
+  renderDocumentToPptx,
   renderDocumentToVideo,
   renderPageToSvg,
   type SvgPageOptions,
@@ -24,6 +25,7 @@ import {
   imageClipboardAvailable,
   textClipboardAvailable,
 } from './clipboard';
+import { createCanvasTransitionCompositor } from './browserVideoRecorder';
 import { useExportServices } from './useExportServices';
 import { exportFileName, type ExportExtension } from '../../fileNames';
 
@@ -42,12 +44,18 @@ export type ExportPageScope = 'current' | 'all';
 export interface ExportRequestOptions {
   /** Raster multiplier for PNG/JPG (and the pages inside a PDF). Defaults to `RASTER_SCALE`. */
   scale?: number;
-  /** PDF only: every page, or just the page currently on screen. */
+  /** PDF/PPTX only: every page, or just the page currently on screen. */
   pageScope?: ExportPageScope;
+  /** PDF only: draw plain text as selectable PDF text. Default true. */
+  vectorText?: boolean;
+  /** PDF only: bleed margin + crop marks for professional printing (RGB). Default false. */
+  printReady?: boolean;
   /** PNG only: leave the page background out so the file has a transparent background. */
   transparent?: boolean;
   /** Video/GIF only: frames per second. Defaults to `DEFAULT_VIDEO_FPS`/`DEFAULT_GIF_FPS`. */
   fps?: number;
+  /** Video only: an uploaded soundtrack mixed into the recording. */
+  audio?: Blob;
   /** Video only: frame size cap. Defaults to `standard`. */
   quality?: VideoQuality;
 }
@@ -83,6 +91,7 @@ export interface DesignExportApi {
   exportJpg: () => Promise<ExportOutcome>;
   exportSvg: () => Promise<ExportOutcome>;
   exportPdf: () => Promise<ExportOutcome>;
+  exportPptx: () => Promise<ExportOutcome>;
   exportVideo: () => Promise<ExportOutcome>;
   exportGif: () => Promise<ExportOutcome>;
 }
@@ -135,7 +144,7 @@ export function useDesignExport(): DesignExportApi {
           ? options.scale
           : RASTER_SCALE;
       const pageScope: ExportPageScope =
-        kind === 'pdf' || kind === 'video' || kind === 'gif'
+        kind === 'pdf' || kind === 'pptx' || kind === 'video' || kind === 'gif'
           ? (options.pageScope ?? 'all')
           : 'current';
       // PNG/SVG export the active page; PDF exports every page unless told otherwise. Collect
@@ -179,7 +188,12 @@ export function useDesignExport(): DesignExportApi {
           ...(kind === 'video' && options.quality ? { quality: options.quality } : {}),
           ...(kind === 'gif' ? { frameSize: gifFrameSize } : {}),
           rasterize: services.rasterize,
-          createRecorder,
+          // Page transitions blend on a canvas; GIF frames are flat images and skip it.
+          ...(kind === 'video' ? { composite: createCanvasTransitionCompositor() } : {}),
+          createRecorder:
+            kind === 'video' && options.audio && services.createVideoRecorder
+              ? (spec) => services.createVideoRecorder!(spec, options.audio)
+              : createRecorder,
           svgOptions: frameOptions,
           onProgress: (completed, total) => {
             setProgress({ completed, total });
@@ -227,11 +241,36 @@ export function useDesignExport(): DesignExportApi {
         return ok({ blob, filename });
       }
 
+      if (kind === 'pptx') {
+        const pptx = await renderDocumentToPptx(document, {
+          rasterize: services.rasterize,
+          scale,
+          svgOptions,
+          ...(pageScope === 'current' ? { pageIds: [state.activePageId] } : {}),
+        });
+        if (!pptx.ok) return err(pptx.error.message);
+        return ok({
+          blob: new Blob([pptx.value], {
+            type: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+          }),
+          filename,
+        });
+      }
+
       const pdf = await renderDocumentToPdf(document, {
         rasterize: services.rasterize,
         scale,
         svgOptions,
         ...(pageScope === 'current' ? { pageIds: [state.activePageId] } : {}),
+        ...(options.vectorText === false
+          ? {}
+          : {
+              vectorText: {
+                ...(services.resolvePdfFont ? { resolveFont: services.resolvePdfFont } : {}),
+                ...(services.measureText ? { measure: services.measureText } : {}),
+              },
+            }),
+        ...(options.printReady ? { printReady: { bleedPx: 12, cropMarks: true } } : {}),
       });
       if (!pdf.ok) return err(pdf.error.message);
       return ok({ blob: new Blob([pdf.value], { type: 'application/pdf' }), filename });
@@ -335,6 +374,7 @@ export function useDesignExport(): DesignExportApi {
     exportJpg: useCallback(() => run('jpg'), [run]),
     exportSvg: useCallback(() => run('svg'), [run]),
     exportPdf: useCallback(() => run('pdf'), [run]),
+  exportPptx: useCallback(() => run('pptx'), [run]),
     exportVideo: useCallback(() => run('video'), [run]),
     exportGif: useCallback(() => run('gif'), [run]),
   };

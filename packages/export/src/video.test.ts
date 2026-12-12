@@ -301,3 +301,86 @@ describe('renderDocumentToVideo', () => {
     expect(result.error.message).toContain('the tab ran out of memory');
   });
 });
+
+describe('page durations and transitions (schema v13)', () => {
+  it('honours an explicit page duration verbatim, even under the readability minimum', () => {
+    const document = documentWith(undefined, 2);
+    document.pages[0]!.duration = 0.8;
+    document.pages[1]!.duration = 4;
+    const result = planVideoTimeline(document, { fps: 10 });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.segments.map((segment) => segment.duration)).toEqual([0.8, 4]);
+    expect(result.value.duration).toBeCloseTo(4.8);
+    expect(result.value.truncated).toBe(false);
+  });
+
+  it('falls back to the computed duration when no page duration is set', () => {
+    const document = documentWith(undefined, 1);
+    const result = planVideoTimeline(document, { fps: 10 });
+    if (!result.ok) throw new Error('expected a plan');
+    expect(result.value.segments[0]?.duration).toBe(MIN_PAGE_SECONDS);
+  });
+
+  it('reads each page transition and reports the blend window in frame specs', () => {
+    const document = documentWith(undefined, 3);
+    const firstId = document.pages[0]!.id;
+    document.pages[0]!.duration = 2;
+    document.pages[1]!.transition = 'slide';
+    document.pages[1]!.duration = 2;
+    document.pages[2]!.transition = 'none';
+    document.pages[2]!.duration = 2;
+    const result = planVideoTimeline(document, { fps: 10 });
+    if (!result.ok) throw new Error('expected a plan');
+    expect(result.value.segments.map((segment) => segment.transition)).toEqual([
+      'fade',
+      'slide',
+      'cut',
+    ]);
+
+    // Page 1 (fade, first page) enters over nothing: no transition on its own frames.
+    const first = timelineFrame(result.value, 0);
+    expect(first.transition).toBeUndefined();
+    // A frame just after page 2 appears is inside page 2's slide window over page 1.
+    const entering = timelineFrame(result.value, 21);
+    expect(entering.pageId).toBe('page_2');
+    expect(entering.transition?.fromPageId).toBe(firstId);
+    expect(entering.transition?.kind).toBe('slide');
+    expect(entering.transition?.progress ?? 0).toBeCloseTo(0.2, 5);
+    // Past the window the frame is clean.
+    const settled = timelineFrame(result.value, 28);
+    expect(settled.transition).toBeUndefined();
+    // Page 3 is a hard cut: no blend over page 2.
+    const cut = timelineFrame(result.value, 41);
+    expect(cut.pageId).toBe('page_3');
+    expect(cut.transition).toBeUndefined();
+  });
+
+  it('composites both pages during a transition window and renders one page otherwise', async () => {
+    const document = documentWith(undefined, 2);
+    document.pages[0]!.duration = 1;
+    document.pages[1]!.duration = 1;
+    document.pages[1]!.transition = 'fade';
+    const rasterize: SvgRasterizer = (svg) =>
+      Promise.resolve(ok(`data:image/png;base64,${encodeURIComponent(svg.slice(0, 12))}`));
+    const recorder = fakeRecorder();
+    const composite = vi.fn((layers: readonly { opacity: number }[]) =>
+      Promise.resolve(`blend-${String(layers[1]?.opacity ?? 0)}`),
+    );
+
+    const result = await renderDocumentToVideo(document, {
+      fps: 10,
+      rasterize,
+      createRecorder: recorder.create,
+      composite,
+    });
+    expect(result.ok).toBe(true);
+    // 2 s at 10 fps = 20 frames; the slide/fade window covers the first 5 frames of page 2.
+    expect(composite).toHaveBeenCalledTimes(5);
+    const blended = recorder.frames.filter((entry) => entry.dataUrl.startsWith('blend-'));
+    expect(blended).toHaveLength(5);
+    expect(blended[0]?.dataUrl).toBe('blend-0');
+    const lastProgress = Number(blended.at(-1)?.dataUrl.replace('blend-', ''));
+    expect(lastProgress).toBeCloseTo(0.8, 5);
+  });
+});

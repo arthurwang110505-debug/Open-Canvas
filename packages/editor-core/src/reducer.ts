@@ -161,6 +161,36 @@ function applyToPage(
     case 'page.setBackground':
       return ok({ ...page, background: command.background });
 
+    case 'page.update': {
+      // `null` clears an optional setting; `undefined` leaves it alone.
+      const candidate = { ...page };
+      const { notes, duration, transition } = command.patch;
+      if (notes !== undefined) {
+        if (notes === null) delete candidate.notes;
+        else candidate.notes = notes;
+      }
+      if (duration !== undefined) {
+        if (duration === null) delete candidate.duration;
+        else candidate.duration = duration;
+      }
+      if (transition !== undefined) {
+        if (transition === null) delete candidate.transition;
+        else candidate.transition = transition;
+      }
+      const parsed = PageSchema.safeParse(candidate);
+      if (!parsed.success) {
+        const issue = parsed.error.issues[0];
+        return err({
+          code: 'invalid-result',
+          message: issue
+            ? `Invalid value for "${issue.path.map(String).join('.')}": ${issue.message}`
+            : 'The update produced an invalid page.',
+          command: command.type,
+        });
+      }
+      return ok(parsed.data);
+    }
+
     case 'page.addGuide': {
       if (page.guides.length >= LIMITS.maxGuidesPerPage) {
         return err({
@@ -803,6 +833,7 @@ export function applyCommand(
       break;
     }
     case 'page.setBackground':
+    case 'page.update':
     case 'page.addGuide':
     case 'page.updateGuide':
     case 'page.removeGuide':

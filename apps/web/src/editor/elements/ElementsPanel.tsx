@@ -15,8 +15,11 @@ import {
   Link2,
   Palette,
   PieChart,
+  QrCode,
+  Radar,
   Rows2,
   Rows3,
+  ScatterChart,
   Search,
   Table2,
 } from 'lucide-react';
@@ -67,6 +70,8 @@ const CHART_ICONS: Record<string, React.ReactNode> = {
   line: <ChartLine className="size-6" />,
   donut: <PieChart className="size-6" />,
   area: <ChartArea className="size-6" />,
+  scatter: <ScatterChart className="size-6" />,
+  radar: <Radar className="size-6" />,
 };
 
 const GRID_ICONS: Record<string, React.ReactNode> = {
@@ -84,13 +89,22 @@ const GRID_ICONS: Record<string, React.ReactNode> = {
  * here exists — there are no placeholder tiles for libraries that have not shipped yet.
  */
 export function ElementsPanel() {
-  const { addShape, addFrame, addChart, addGrid, addIllustration, addTable, addIcon } =
-    useEditorActions();
+  const {
+    addShape,
+    addFrame,
+    addChart,
+    addGrid,
+    addIllustration,
+    addTable,
+    addIcon,
+    addQrCode,
+  } = useEditorActions();
   const { insertPhoto, importUrl } = useImageImport();
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<Category>('all');
   const [licenceOpen, setLicenceOpen] = useState(false);
   const [photoUrl, setPhotoUrl] = useState('');
+  const [qrText, setQrText] = useState('');
   const deferredQuery = useDeferredValue(query);
 
   /** One chip shows one library: "All" is the only view that mixes sections. */
@@ -296,6 +310,48 @@ export function ElementsPanel() {
           </div>
           <p className="text-[11px] leading-relaxed text-muted-foreground">
             Charts insert as one group. Ungroup to edit bars, slices, or points individually.
+          </p>
+        </section>
+      )}
+
+      {shows('charts') && (
+        <section aria-label="QR code" className="flex flex-col gap-2">
+          <h3 className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+            <QrCode className="size-3" /> QR code
+          </h3>
+          <div className="flex gap-1.5">
+            <label htmlFor="elements-qr-text" className="sr-only">
+              QR code content
+            </label>
+            <input
+              id="elements-qr-text"
+              type="text"
+              value={qrText}
+              placeholder="Link or text to encode…"
+              onChange={(event) => setQrText(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' && qrText.trim()) {
+                  addQrCode(qrText.trim());
+                  setQrText('');
+                }
+              }}
+              className="h-8 min-w-0 flex-1 rounded-lg border border-input bg-background px-2 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            />
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-8 shrink-0"
+              disabled={!qrText.trim()}
+              onClick={() => {
+                addQrCode(qrText.trim());
+                setQrText('');
+              }}
+            >
+              Add QR code
+            </Button>
+          </div>
+          <p className="text-[11px] leading-relaxed text-muted-foreground">
+            Scannable QR codes for links, menus, or tickets — stored as editable rectangles.
           </p>
         </section>
       )}

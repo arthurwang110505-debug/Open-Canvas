@@ -24,6 +24,7 @@ import {
   type DistributeAxis,
   type EditorCommand,
   type ElementPatch,
+  type PagePatch,
   type ReorderTarget,
   type ResizeAdaptMode,
 } from '@opencanvas/editor-core';
@@ -33,6 +34,7 @@ import { useMemo } from 'react';
 import { useCanvasController, useEditorStore, useNotificationStore } from './hooks';
 import { FONT_PAIRINGS, TEXT_PRESETS, type TextPreset } from './textPresets';
 import { buildChartGroup, type ChartDatum, type ChartKind } from './elements/charts';
+import { buildQrGroup } from './elements/qr';
 import { regenerateChartGroup } from './elements/chartData';
 import { buildGridGroup, type GridKind } from './elements/grids';
 import { buildIllustrationGroup, type IllustrationKind } from './elements/illustrations';
@@ -121,6 +123,8 @@ export interface EditorActions {
   addFrame: (kind: FrameKind, at?: { x: number; y: number }) => void;
   /** Inserts a chart (bar/pie/line) as one editable group. */
   addChart: (kind: ChartKind, at?: { x: number; y: number }) => void;
+  /** Inserts a QR code for `text` as one group of dark-module rectangles. */
+  addQrCode: (text: string, at?: { x: number; y: number }) => void;
   /** Inserts a photo grid as one group of empty frames. */
   addGrid: (kind: GridKind, at?: { x: number; y: number }) => void;
   /** Inserts a flat vector illustration as one editable group. */
@@ -164,6 +168,8 @@ export interface EditorActions {
    */
   resizeDesign: (width: number, height: number, mode: ResizeAdaptMode) => void;
   setPageBackground: (fill: Fill, mergeKey?: string) => void;
+  /** Patches page-level settings (speaker notes, playback); `null` clears an optional field. */
+  updatePage: (pageId: string, patch: PagePatch, mergeKey?: string) => void;
   addGuide: (
     axis: PageGuide['axis'],
     kind: PageGuide['kind'],
@@ -543,6 +549,11 @@ export function useEditorActions(): EditorActions {
         addElement(buildChartGroup(kind, size, at));
       },
 
+      addQrCode: (text, at) => {
+        const { size } = store.getState().document;
+        addElement(buildQrGroup(text, size, at));
+      },
+
       addGrid: (kind, at) => {
         const { size } = store.getState().document;
         addElement(buildGridGroup(kind, size, at));
@@ -771,6 +782,9 @@ export function useEditorActions(): EditorActions {
           { type: 'page.setBackground', pageId: pageId(), background: fill },
           mergeKey ? { mergeKey } : undefined,
         );
+      },
+      updatePage: (pageId, patch, mergeKey) => {
+        dispatch({ type: 'page.update', pageId, patch }, { mergeKey });
       },
 
       addGuide: (axis, kind, position, guideId, mergeKey) => {

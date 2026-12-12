@@ -1,4 +1,4 @@
-import type { DesignElement, GroupElement } from '@opencanvas/document';
+import type { DesignElement, GroupElement, PathElement } from '@opencanvas/document';
 
 import {
   buildAreaChartElements,
@@ -6,6 +6,8 @@ import {
   buildDonutChartElements,
   buildLineChartElements,
   buildPieChartElements,
+  buildRadarChartElements,
+  buildScatterChartElements,
   type ChartDatum,
   type ChartKind,
 } from './charts';
@@ -170,6 +172,84 @@ function parseLineChart(group: GroupElement): ChartDatum[] | null {
   return data;
 }
 
+function parseScatterChart(group: GroupElement): ChartDatum[] | null {
+  const children = group.children;
+  const dots = children
+    .filter((child) => child.type === 'ellipse')
+    .sort((a, b) => a.x - b.x);
+  const texts = children.filter(isText);
+  if (dots.length < 2 || dots.length > 8) return null;
+  if (texts.length !== dots.length * 2) return null;
+
+  const baselineY = Math.max(...dots.map((dot) => dot.y + dot.height)) + 1;
+  const data: ChartDatum[] = [];
+  for (const dot of dots) {
+    const centerX = dot.x + dot.width / 2;
+    const centerY = dot.y + dot.height / 2;
+    const valueText = texts
+      .filter((text) => text.y < centerY)
+      .sort(
+        (a, b) => Math.abs(a.x + a.width / 2 - centerX) - Math.abs(b.x + b.width / 2 - centerX),
+      )[0];
+    const labelText = texts
+      .filter((text) => text.y > baselineY)
+      .sort(
+        (a, b) => Math.abs(a.x + a.width / 2 - centerX) - Math.abs(b.x + b.width / 2 - centerX),
+      )[0];
+    if (!valueText || !labelText) return null;
+    const value = parseNumber(valueText.text);
+    if (value === null || value <= 0) return null;
+    const color = dot.fill.type === 'solid' ? dot.fill.color : '#6d45e8';
+    data.push({ label: labelText.text.trim() || 'Item', value, color });
+  }
+  return data;
+}
+
+function parseRadarChart(group: GroupElement): ChartDatum[] | null {
+  const children = group.children;
+  const texts = children.filter(isText);
+  // The data polygon is the closed path with the thickest stroke; the lighter closed
+  // paths are the concentric rings. Its points run in build order (= data order).
+  const closed = children.filter(
+    (child) => child.type === 'path' && child.closed,
+  ) as PathElement[];
+  const polygon = [...closed].sort((a, b) => b.stroke.width - a.stroke.width)[0];
+  if (!polygon || polygon.points.length < 3) return null;
+  const color = polygon.stroke.color;
+  const remaining = [...texts];
+  const data: ChartDatum[] = [];
+  for (const point of polygon.points) {
+    const px = polygon.x + point.x;
+    const py = polygon.y + point.y;
+    let valueIndex = -1;
+    let labelIndex = -1;
+    let bestValue = Number.POSITIVE_INFINITY;
+    let bestLabel = Number.POSITIVE_INFINITY;
+    remaining.forEach((text, index) => {
+      const d = Math.hypot(text.x + text.width / 2 - px, text.y + text.height / 2 - py);
+      const value = parseNumber(text.text);
+      if (value !== null && value > 0) {
+        if (d < bestValue) {
+          bestValue = d;
+          valueIndex = index;
+        }
+      } else if (d < bestLabel) {
+        bestLabel = d;
+        labelIndex = index;
+      }
+    });
+    const valueText = valueIndex >= 0 ? remaining[valueIndex] : null;
+    const labelText = labelIndex >= 0 ? remaining[labelIndex] : null;
+    const value = valueText ? parseNumber(valueText.text) : null;
+    if (!valueText || !labelText || value === null || value <= 0) return null;
+    data.push({ label: labelText.text.trim() || 'Item', value, color });
+    for (const index of [valueIndex, labelIndex].sort((a, b) => b - a)) {
+      remaining.splice(index, 1);
+    }
+  }
+  return data;
+}
+
 /** Recovers chart data from a group, or null when it is not a recognizable chart. */
 export function parseChartGroup(group: GroupElement): ParsedChart | null {
   const name = group.name ?? '';
@@ -184,7 +264,11 @@ export function parseChartGroup(group: GroupElement): ParsedChart | null {
             ? 'donut'
             : name === 'Area chart'
               ? 'area'
-              : null;
+              : name === 'Scatter chart'
+                ? 'scatter'
+                : name === 'Radar chart'
+                  ? 'radar'
+                  : null;
   if (!kind) return null;
   const data =
     kind === 'bar'
@@ -193,8 +277,12 @@ export function parseChartGroup(group: GroupElement): ParsedChart | null {
         ? parsePieChart(group)
         : kind === 'donut'
           ? parseDonutChart(group)
-          : // Area charts carry the same dots and labels as line charts.
-            parseLineChart(group);
+          : kind === 'scatter'
+            ? parseScatterChart(group)
+            : kind === 'radar'
+              ? parseRadarChart(group)
+              : // Area charts carry the same dots and labels as line charts.
+                parseLineChart(group);
   return data ? { kind, data } : null;
 }
 
@@ -213,6 +301,8 @@ export function regenerateChartGroup(
     'Line chart': 'line',
     'Donut chart': 'donut',
     'Area chart': 'area',
+    'Scatter chart': 'scatter',
+    'Radar chart': 'radar',
   };
   const kind = parsed?.kind ?? byName[group.name ?? ''] ?? 'bar';
   const origin = { x: 0, y: 0 };
@@ -225,6 +315,10 @@ export function regenerateChartGroup(
           ? buildDonutChartElements(data, origin, group.width, group.height)
           : kind === 'area'
             ? buildAreaChartElements(data, origin, group.width, group.height)
-            : buildLineChartElements(data, origin, group.width, group.height);
+            : kind === 'scatter'
+              ? buildScatterChartElements(data, origin, group.width, group.height)
+              : kind === 'radar'
+                ? buildRadarChartElements(data, origin, group.width, group.height)
+                : buildLineChartElements(data, origin, group.width, group.height);
   return { ...group, children };
 }

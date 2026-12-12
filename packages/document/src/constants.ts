@@ -2,7 +2,7 @@
  * Hard limits for the document format. They protect the editor, exporters and
  * AI validation from pathological input (huge canvases, millions of elements, ...).
  */
-export const CURRENT_SCHEMA_VERSION = 12 as const;
+export const CURRENT_SCHEMA_VERSION = 13 as const;
 
 export const LIMITS = {
   /** Maximum canvas edge length in pixels (browser canvases degrade well before this). */
@@ -28,6 +28,8 @@ export const LIMITS = {
   maxAssetsPerDocument: 500,
   maxUrlLength: 2_048,
   maxPathPoints: 2_000,
+  /** Speaker notes attached to a page (shown while presenting, never part of the artwork). */
+  maxNotesLength: 4_000,
 } as const;
 
 /** Raster formats every supported browser can decode and draw to a canvas. */
@@ -38,6 +40,17 @@ export const SUPPORTED_IMAGE_MIME_TYPES = [
   'image/gif',
 ] as const;
 export type SupportedImageMimeType = (typeof SUPPORTED_IMAGE_MIME_TYPES)[number];
+
+/** Neutral image filters — every value leaves the photo untouched. */
+export const DEFAULT_IMAGE_FILTERS = {
+  brightness: 100,
+  contrast: 100,
+  saturate: 100,
+  blur: 0,
+  grayscale: 0,
+  sepia: 0,
+  hueRotate: 0,
+} as const;
 
 export interface CanvasPreset {
   id: string;
