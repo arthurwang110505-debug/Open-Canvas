@@ -1,4 +1,11 @@
-import { err, ok, type DesignDocument, type Page, type Result } from '@opencanvas/document';
+import {
+  err,
+  ok,
+  type DesignDocument,
+  type Page,
+  type PageTransition,
+  type Result,
+} from '@opencanvas/document';
 
 import { elementsAnimationEnd, hasElementAnimations } from './animation';
 import type { SvgRasterizer } from './raster';
@@ -22,6 +29,9 @@ export const DEFAULT_VIDEO_FPS: VideoFps = 30;
 
 /** Seconds a page stays on screen after its last entrance has finished. */
 export const DEFAULT_VIDEO_HOLD = 1.2;
+
+/** Wall-clock length of a page transition (crossfade / slide) in the video. */
+export const VIDEO_TRANSITION_SECONDS = 0.5;
 
 /** No page is shorter than this, so a page without animation is still readable in the video. */
 export const MIN_PAGE_SECONDS = 2;
@@ -68,6 +78,8 @@ export interface VideoSegment {
   duration: number;
   /** When this page's last entrance finishes, relative to the page appearing. */
   animationEnd: number;
+  /** How this page enters the screen (its `page.transition`), defaulting to fade. */
+  transition: Exclude<PageTransition, 'none'> | 'cut';
 }
 
 export interface VideoTimeline {
@@ -143,10 +155,18 @@ export function planVideoTimeline(
     const elements = visibleElements(page);
     if (hasElementAnimations(elements)) animated = true;
     const animationEnd = elementsAnimationEnd(elements);
-    const wanted = Math.max(MIN_PAGE_SECONDS, animationEnd + hold);
+    // An explicit page duration is the user's choice and is honoured verbatim (Present mode
+    // does the same); without one the page runs until its last entrance plus a hold, never
+    // shorter than MIN_PAGE_SECONDS so an unanimated page is readable.
+    const wanted =
+      page.duration !== undefined && Number.isFinite(page.duration) && page.duration > 0
+        ? page.duration
+        : Math.max(MIN_PAGE_SECONDS, animationEnd + hold);
     const duration = Math.min(wanted, maxSeconds - start);
     if (duration < wanted) truncated = true;
-    segments.push({ pageId: page.id, start, duration, animationEnd });
+    const transition: VideoSegment['transition'] =
+      page.transition === 'slide' ? 'slide' : page.transition === 'none' ? 'cut' : 'fade';
+    segments.push({ pageId: page.id, start, duration, animationEnd, transition });
     start += duration;
   }
 
@@ -164,6 +184,11 @@ export interface VideoFrameSpec {
   pageId: string;
   /** Seconds since this page appeared — what the animations are evaluated against. */
   pageTime: number;
+  /**
+   * Set while this page is entering over the previous one: the previous page id and how far
+   * through the transition the frame is (0 = just the previous page, 1 = just this page).
+   */
+  transition?: { fromPageId: string; progress: number; kind: Exclude<PageTransition, 'none'> };
 }
 
 /** Which page is on screen at a frame index, and how far into its own playback it is. */
@@ -172,20 +197,63 @@ export function timelineFrame(timeline: VideoTimeline, index: number): VideoFram
   const time = clamped / timeline.fps;
   // A timeline is never planned with zero segments, so the last one is always there; the final
   // frame can land exactly on the end of the last segment, which is why it is the fallback.
+  const segmentIndex = timeline.segments.findIndex((entry) => time < entry.start + entry.duration);
   const segment =
-    timeline.segments.find((entry) => time < entry.start + entry.duration) ??
-    timeline.segments[timeline.segments.length - 1];
+    segmentIndex >= 0
+      ? timeline.segments[segmentIndex]
+      : timeline.segments[timeline.segments.length - 1];
   if (!segment) {
     return { index: clamped, total: timeline.frameCount, time, pageId: '', pageTime: 0 };
   }
-  return {
+  const pageTime = Math.max(0, time - segment.start);
+  const base: VideoFrameSpec = {
     index: clamped,
     total: timeline.frameCount,
     time,
     pageId: segment.pageId,
-    pageTime: Math.max(0, time - segment.start),
+    pageTime,
   };
+  // The page's entrance transition occupies its first VIDEO_TRANSITION_SECONDS; during that
+  // window the previous page is still underneath and the frame blends the two.
+  const segmentPosition = segmentIndex >= 0 ? segmentIndex : timeline.segments.length - 1;
+  const previous = segmentPosition > 0 ? timeline.segments[segmentPosition - 1] : undefined;
+  if (
+    previous &&
+    segment.transition !== 'cut' &&
+    pageTime < VIDEO_TRANSITION_SECONDS &&
+    segment.start > previous.start
+  ) {
+    return {
+      ...base,
+      transition: {
+        fromPageId: previous.pageId,
+        progress: Math.min(1, Math.max(0, pageTime / VIDEO_TRANSITION_SECONDS)),
+        kind: segment.transition,
+      },
+    };
+  }
+  return base;
 }
+
+/** One layer of a transition composite. */
+export interface TransitionLayer {
+  /** Raster of the page at its animation state for this frame. */
+  dataUrl: string;
+  /** Horizontal offset in frame pixels (slide transitions move the incoming page in). */
+  offsetX: number;
+  /** 0 = invisible, 1 = fully opaque. */
+  opacity: number;
+}
+
+/**
+ * Blends two page rasters into one frame during a transition. The browser implements this on a
+ * canvas; without a compositor the renderer falls back to showing only the incoming page (a
+ * hard cut), so a document with transitions still exports correctly, just without the blend.
+ */
+export type TransitionCompositor = (
+  layers: readonly TransitionLayer[],
+  size: { width: number; height: number },
+) => Promise<string>;
 
 /** A finished recording, ready to be handed to the user. */
 export interface VideoRecording {
@@ -232,6 +300,11 @@ export interface VideoRenderOptions extends VideoTimelineOptions {
   rasterize: SvgRasterizer;
   /** Builds the encoder once the frame size and count are known. */
   createRecorder: VideoRecorderFactory;
+  /**
+   * Blends page layers during a transition (browser: a canvas compositor). Without one,
+   * transitions fall back to a hard cut — the timeline and timings are unchanged.
+   */
+  composite?: TransitionCompositor;
   /** Passed through to the SVG renderer; the page and the frame time are set per frame. */
   svgOptions?: Omit<SvgPageOptions, 'pageId' | 'animationTime' | 'scale'>;
   /** Reports progress after each frame, for a progress indicator. */
@@ -309,7 +382,49 @@ export async function renderDocumentToVideo(
         recorder.cancel();
         return raster;
       }
-      await recorder.addFrame(raster.value, frame);
+      let dataUrl = raster.value;
+      const blend = frame.transition;
+      if (blend && options.composite) {
+        // The outgoing page is held at its final state underneath while the incoming page
+        // fades or slides in over it.
+        const previous = timeline.segments.find((entry) => entry.pageId === blend.fromPageId);
+        const fromSvg = await renderPageToSvg(document, {
+          ...svgOptions,
+          pageId: blend.fromPageId,
+          animationTime: previous ? previous.duration : 0,
+        });
+        if (!fromSvg.ok) {
+          recorder.cancel();
+          return fromSvg;
+        }
+        const fromRaster = await options.rasterize(
+          fromSvg.value,
+          { width: document.size.width, height: document.size.height },
+          size.scale,
+          'png',
+        );
+        if (!fromRaster.ok) {
+          recorder.cancel();
+          return fromRaster;
+        }
+        dataUrl = await options.composite(
+          blend.kind === 'slide'
+            ? [
+                { dataUrl: fromRaster.value, offsetX: 0, opacity: 1 },
+                {
+                  dataUrl: raster.value,
+                  offsetX: (1 - blend.progress) * size.width,
+                  opacity: 1,
+                },
+              ]
+            : [
+                { dataUrl: fromRaster.value, offsetX: 0, opacity: 1 },
+                { dataUrl: raster.value, offsetX: 0, opacity: blend.progress },
+              ],
+          { width: size.width, height: size.height },
+        );
+      }
+      await recorder.addFrame(dataUrl, frame);
       options.onProgress?.(index + 1, timeline.frameCount);
     }
     return ok(await recorder.finish());

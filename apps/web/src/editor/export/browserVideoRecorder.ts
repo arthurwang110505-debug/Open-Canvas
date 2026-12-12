@@ -1,4 +1,9 @@
-import type { VideoFrameRecorder, VideoRecording, VideoRecordingSpec } from '@opencanvas/export';
+import type {
+  TransitionCompositor,
+  VideoFrameRecorder,
+  VideoRecording,
+  VideoRecordingSpec,
+} from '@opencanvas/export';
 
 /**
  * Encoding rendered frames into a video file, in the browser, with no server and no upload.
@@ -18,12 +23,19 @@ const MIME_CANDIDATES = [
   'video/mp4',
 ] as const;
 
+/** With a soundtrack the container also needs an audio codec, so these are tried first. */
+const AUDIO_MIME_CANDIDATES = [
+  'video/webm;codecs=vp9,opus',
+  'video/webm;codecs=vp8,opus',
+  ...MIME_CANDIDATES,
+] as const;
+
 /** Enough headroom for flat vector artwork at 1080p without producing a huge file. */
 const BITS_PER_PIXEL_PER_SECOND = 0.12;
 
-export function supportedVideoMimeType(): string | null {
+export function supportedVideoMimeType(withAudio = false): string | null {
   if (typeof MediaRecorder === 'undefined') return null;
-  for (const mime of MIME_CANDIDATES) {
+  for (const mime of withAudio ? AUDIO_MIME_CANDIDATES : MIME_CANDIDATES) {
     try {
       if (MediaRecorder.isTypeSupported(mime)) return mime;
     } catch {
@@ -71,7 +83,37 @@ function decodeFrame(dataUrl: string): Promise<HTMLImageElement> {
  * artwork is a fraction of that. Each frame is decoded one step ahead of the playhead so the
  * decode happens inside the time the previous frame is on screen.
  */
-export function createBrowserVideoRecorder(spec: VideoRecordingSpec): VideoFrameRecorder {
+/**
+ * Blends two page rasters during a transition onto a canvas (fade = alpha, slide = an
+ * incoming page that starts off the right edge). The engine hands over the layers and the
+ * frame size; everything canvas lives here, in the browser.
+ */
+export function createCanvasTransitionCompositor(): TransitionCompositor {
+  return async (layers, size) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = size.width;
+    canvas.height = size.height;
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('This browser refused to create a 2D drawing context.');
+    context.fillStyle = '#ffffff';
+    context.fillRect(0, 0, size.width, size.height);
+    for (const layer of layers) {
+      const image = await decodeFrame(layer.dataUrl);
+      context.globalAlpha = Math.min(1, Math.max(0, layer.opacity));
+      context.drawImage(image, layer.offsetX, 0, size.width, size.height);
+    }
+    context.globalAlpha = 1;
+    return canvas.toDataURL('image/png');
+  };
+}
+
+/**
+ * Collects frames, then records them to a video file. With `audio` the uploaded soundtrack is
+ * decoded and mixed into the recording (AudioContext → MediaStreamDestination) so it plays in
+ * real time alongside the frames; audio that cannot be decoded is left out rather than failing
+ * the whole export.
+ */
+export function createBrowserVideoRecorder(spec: VideoRecordingSpec, audio?: Blob): VideoFrameRecorder {
   const frames: string[] = [];
   let cancelled = false;
 
@@ -88,7 +130,7 @@ export function createBrowserVideoRecorder(spec: VideoRecordingSpec): VideoFrame
 
     async finish(): Promise<VideoRecording> {
       if (frames.length === 0) throw new Error('No frames were rendered for the video.');
-      const mimeType = supportedVideoMimeType();
+      const mimeType = supportedVideoMimeType(audio !== undefined);
       if (mimeType === null) throw new Error('This browser cannot record video.');
 
       const canvas = document.createElement('canvas');
@@ -100,7 +142,30 @@ export function createBrowserVideoRecorder(spec: VideoRecordingSpec): VideoFrame
       context.fillStyle = '#ffffff';
       context.fillRect(0, 0, spec.width, spec.height);
 
-      const stream = canvas.captureStream(spec.fps);
+      const videoStream = canvas.captureStream(spec.fps);
+      let stream: MediaStream = videoStream;
+      let audioContext: AudioContext | null = null;
+      let audioSource: AudioBufferSourceNode | null = null;
+      if (audio) {
+        try {
+          audioContext = new AudioContext();
+          const buffer = await audioContext.decodeAudioData(await audio.arrayBuffer());
+          const destination = audioContext.createMediaStreamDestination();
+          audioSource = audioContext.createBufferSource();
+          audioSource.buffer = buffer;
+          audioSource.connect(destination);
+          stream = new MediaStream([
+            ...videoStream.getVideoTracks(),
+            ...destination.stream.getAudioTracks(),
+          ]);
+        } catch {
+          // A soundtrack that cannot be decoded is skipped; the video still exports.
+          void audioContext?.close();
+          audioContext = null;
+          audioSource = null;
+          stream = videoStream;
+        }
+      }
       const recorder = new MediaRecorder(stream, {
         mimeType,
         videoBitsPerSecond: Math.round(
@@ -124,6 +189,7 @@ export function createBrowserVideoRecorder(spec: VideoRecordingSpec): VideoFrame
       const frameMs = 1000 / spec.fps;
       try {
         recorder.start();
+        audioSource?.start();
         const started = performance.now();
         const first = frames[0];
         if (first === undefined) throw new Error('No frames were rendered for the video.');
@@ -142,6 +208,12 @@ export function createBrowserVideoRecorder(spec: VideoRecordingSpec): VideoFrame
       } finally {
         if (recorder.state !== 'inactive') recorder.stop();
         for (const track of stream.getTracks()) track.stop();
+        try {
+          audioSource?.stop();
+        } catch {
+          // An already-ended source throws; there is nothing to clean up.
+        }
+        void audioContext?.close();
       }
 
       await stopped;

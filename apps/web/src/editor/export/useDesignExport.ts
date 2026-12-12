@@ -25,6 +25,7 @@ import {
   imageClipboardAvailable,
   textClipboardAvailable,
 } from './clipboard';
+import { createCanvasTransitionCompositor } from './browserVideoRecorder';
 import { useExportServices } from './useExportServices';
 import { exportFileName, type ExportExtension } from '../../fileNames';
 
@@ -53,6 +54,8 @@ export interface ExportRequestOptions {
   transparent?: boolean;
   /** Video/GIF only: frames per second. Defaults to `DEFAULT_VIDEO_FPS`/`DEFAULT_GIF_FPS`. */
   fps?: number;
+  /** Video only: an uploaded soundtrack mixed into the recording. */
+  audio?: Blob;
   /** Video only: frame size cap. Defaults to `standard`. */
   quality?: VideoQuality;
 }
@@ -185,7 +188,12 @@ export function useDesignExport(): DesignExportApi {
           ...(kind === 'video' && options.quality ? { quality: options.quality } : {}),
           ...(kind === 'gif' ? { frameSize: gifFrameSize } : {}),
           rasterize: services.rasterize,
-          createRecorder,
+          // Page transitions blend on a canvas; GIF frames are flat images and skip it.
+          ...(kind === 'video' ? { composite: createCanvasTransitionCompositor() } : {}),
+          createRecorder:
+            kind === 'video' && options.audio && services.createVideoRecorder
+              ? (spec) => services.createVideoRecorder!(spec, options.audio)
+              : createRecorder,
           svgOptions: frameOptions,
           onProgress: (completed, total) => {
             setProgress({ completed, total });

@@ -127,6 +127,7 @@ export interface ExportDialogProps {
       printReady?: boolean;
       fps?: number;
       quality?: VideoQuality;
+      audio?: Blob;
     },
   ) => Promise<ExportOutcome>;
   /**
@@ -160,6 +161,7 @@ export function ExportDialog({
   const [transparent, setTransparent] = useState<boolean>(false);
   const [vectorText, setVectorText] = useState<boolean>(true);
   const [printReady, setPrintReady] = useState<boolean>(false);
+  const [audioFile, setAudioFile] = useState<File | null>(null);
   const [fps, setFps] = useState<number>(30);
   // GIF keeps its own rate: 30 fps makes a file nobody wants to paste, and the offered
   // options differ from video's, so sharing one state would leave no radio selected.
@@ -239,6 +241,7 @@ export function ExportDialog({
       ...(format === 'png' ? { transparent } : {}),
       ...(format === 'pdf' ? { vectorText, printReady } : {}),
       ...(isVideo ? { fps, quality } : {}),
+      ...(isVideo && audioFile ? { audio: audioFile } : {}),
       ...(isGif ? { fps: gifFps } : {}),
     });
     if (outcome.ok) onClose();
@@ -362,6 +365,28 @@ export function ExportDialog({
                     </button>
                   ))}
                 </div>
+              </div>
+            ) : null}
+
+            {format === 'video' ? (
+              <div className="rounded-xl border border-border bg-panel px-3 py-2.5">
+                <span className="block text-sm font-medium">Soundtrack (optional)</span>
+                <span className="mt-0.5 block text-xs leading-relaxed text-muted-foreground">
+                  Mixes an uploaded audio file into the recording. Leave empty for a silent video.
+                </span>
+                <label className="mt-2 flex cursor-pointer items-center gap-2 text-xs">
+                  <input
+                    type="file"
+                    accept="audio/*"
+                    className="block w-full text-xs file:mr-2 file:rounded-lg file:border-0 file:bg-primary/10 file:px-2.5 file:py-1.5 file:text-xs file:font-medium file:text-primary"
+                    onChange={(event) => setAudioFile(event.target.files?.[0] ?? null)}
+                  />
+                </label>
+                {audioFile ? (
+                  <p className="mt-1.5 text-xs text-muted-foreground">
+                    Soundtrack: {audioFile.name}
+                  </p>
+                ) : null}
               </div>
             ) : null}
 
