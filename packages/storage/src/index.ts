@@ -12,3 +12,4 @@ export * from './projectFile';
 export * from './projectOrganization';
 export * from './projectStore';
 export * from './sniff';
+export * from './customFonts';

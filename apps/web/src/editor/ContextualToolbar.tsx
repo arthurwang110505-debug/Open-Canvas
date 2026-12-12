@@ -24,8 +24,12 @@ import {
   Palette,
   SlidersHorizontal,
   Underline,
+  Upload,
 } from 'lucide-react';
-import { useId } from 'react';
+import { useId,
+  useRef,
+  useSyncExternalStore,
+} from 'react';
 import { useShallow } from 'zustand/shallow';
 
 import { useEditorActions } from './actions';
@@ -33,6 +37,11 @@ import { SelectionAlignmentControls } from './SelectionAlignmentControls';
 import { useEditor, useEditorStore } from './hooks';
 import { NumberField } from './panels/fields';
 import { FONT_CATEGORIES, fontWeightsFor } from '../fonts/catalog';
+import {
+  addCustomFont,
+  customFontsSnapshot,
+  subscribeCustomFonts,
+} from '../fonts/customFonts';
 import type { SidebarTab } from './Sidebar';
 
 interface ContextualToolbarProps {
@@ -105,6 +114,14 @@ function TextControls({ element }: { element: TextElement }) {
   const isBold = element.fontWeight >= 600;
   const regularWeight = familyWeights.find((weight) => weight < 600) ?? 400;
   const boldWeight = familyWeights.find((weight) => weight >= 700) ?? familyWeights.at(-1) ?? 700;
+  const customFonts = useSyncExternalStore(subscribeCustomFonts, customFontsSnapshot).fonts;
+  const uploadInput = useRef<HTMLInputElement>(null);
+  const onUploadFont = async (file: File | undefined) => {
+    if (!file) return;
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const family = await addCustomFont({ fileName: file.name, bytes });
+    if (family) updateSelection({ fontFamily: family }, `fontFamily:${element.id}`);
+  };
 
   return (
     <>
@@ -127,7 +144,39 @@ function TextControls({ element }: { element: TextElement }) {
             ))}
           </optgroup>
         ))}
+        {customFonts.length > 0 ? (
+          <optgroup label="Uploaded">
+            {[...new Set(customFonts.map((font) => font.family))].map((family) => (
+              <option key={family} value={family}>
+                {family}
+              </option>
+            ))}
+          </optgroup>
+        ) : null}
       </Select>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label="Upload font"
+        title="Upload a font (.ttf, .otf, .woff, .woff2)"
+        className="shrink-0"
+        onClick={() => uploadInput.current?.click()}
+      >
+        <Upload className="size-3.5" />
+      </Button>
+      <input
+        ref={uploadInput}
+        type="file"
+        accept=".ttf,.otf,.woff,.woff2,font/ttf,font/otf,font/woff,font/woff2"
+        className="sr-only"
+        aria-label="Font file"
+        tabIndex={-1}
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          event.target.value = '';
+          void onUploadFont(file);
+        }}
+      />
       <input
         type="number"
         aria-label="Font size"
