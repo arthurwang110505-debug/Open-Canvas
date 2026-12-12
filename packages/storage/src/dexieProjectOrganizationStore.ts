@@ -104,6 +104,29 @@ export class DexieProjectOrganizationStore implements ProjectOrganizationStore {
           projectId,
           starred,
           folderId: existing?.folderId ?? null,
+          deletedAt: existing?.deletedAt ?? null,
+          updatedAt: this.now().toISOString(),
+        };
+        await this.saveOrRemoveProject(record);
+        return ok(record);
+      });
+    } catch (cause) {
+      return err(failure(cause));
+    }
+  }
+
+  async setDeleted(
+    projectId: string,
+    deletedAt: string | null,
+  ): Promise<Result<ProjectOrganization, ProjectOrganizationError>> {
+    try {
+      return await this.db.transaction('rw', this.projects, async () => {
+        const existing = await this.projects.get(projectId);
+        const record: ProjectOrganization = {
+          projectId,
+          starred: existing?.starred ?? false,
+          folderId: existing?.folderId ?? null,
+          deletedAt,
           updatedAt: this.now().toISOString(),
         };
         await this.saveOrRemoveProject(record);
@@ -128,6 +151,7 @@ export class DexieProjectOrganizationStore implements ProjectOrganizationStore {
           projectId,
           starred: existing?.starred ?? false,
           folderId,
+          deletedAt: existing?.deletedAt ?? null,
           updatedAt: this.now().toISOString(),
         };
         await this.saveOrRemoveProject(record);
@@ -220,8 +244,10 @@ export class DexieProjectOrganizationStore implements ProjectOrganizationStore {
   }
 
   private async saveOrRemoveProject(record: ProjectOrganization): Promise<void> {
-    if (!record.starred && record.folderId === null) await this.projects.delete(record.projectId);
-    else await this.projects.put(record);
+    // A record with nothing interesting left is dropped; a trashed design is still something.
+    if (!record.starred && record.folderId === null && !record.deletedAt) {
+      await this.projects.delete(record.projectId);
+    } else await this.projects.put(record);
   }
 }
 

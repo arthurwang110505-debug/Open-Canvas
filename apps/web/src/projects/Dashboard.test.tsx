@@ -341,7 +341,7 @@ describe('Dashboard', () => {
     expect(list.value).toHaveLength(2);
   });
 
-  it('deletes a design only after confirmation', async () => {
+  it('moves a design to the Trash after confirmation', async () => {
     const store = await seededStore([makeDocument('doc_a', 'Poster', '2026-03-01T09:00:00.000Z')]);
     const { user } = renderDashboard(servicesFor(store));
     await openProjects(user);
@@ -357,8 +357,16 @@ describe('Dashboard', () => {
     await waitFor(() =>
       expect(screen.queryByRole('heading', { name: 'Poster' })).not.toBeInTheDocument(),
     );
-    expect(await store.list()).toEqual({ ok: true, value: [] });
-    expect(screen.getByText('No designs yet')).toBeInTheDocument();
+    // Soft delete: the document itself is untouched and waits in the Trash.
+    const afterDelete = await store.list();
+    expect(afterDelete.ok).toBe(true);
+    if (!afterDelete.ok) return;
+    expect(afterDelete.value.map((summary) => summary.id)).toEqual(['doc_a']);
+
+    await user.click(screen.getByRole('button', { name: /^Trash\s*\d+ designs?$/ }));
+    expect(await screen.findByRole('heading', { name: 'Poster' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Restore' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Delete forever' })).toBeInTheDocument();
   });
 
   it('keeps the design when the delete confirmation is dismissed', async () => {
@@ -476,5 +484,54 @@ describe('Dashboard', () => {
     fail = false;
     await user.click(screen.getByRole('button', { name: 'Try again' }));
     await screen.findByRole('heading', { name: 'Poster' });
+  });
+});
+
+describe('Trash', () => {
+  it('restores a design from the Trash back to the projects list', async () => {
+    const store = await seededStore([makeDocument('doc_a', 'Poster', '2026-03-01T09:00:00.000Z')]);
+    const organization = createMemoryProjectOrganizationStore();
+    await organization.setDeleted('doc_a', '2026-12-01T10:00:00.000Z');
+    const { user } = renderDashboard(servicesFor(store, [], organization));
+    await openProjects(user);
+
+    await user.click(await screen.findByRole('button', { name: /^Trash\s*\d+ designs?$/ }));
+    await user.click(await screen.findByRole('button', { name: 'Restore' }));
+
+    await user.click(screen.getByRole('button', { name: /^Projects\s*\d+ designs?$/ }));
+    expect(await screen.findByRole('heading', { name: 'Poster' })).toBeInTheDocument();
+  });
+
+  it('deletes a design forever from the Trash', async () => {
+    const store = await seededStore([makeDocument('doc_a', 'Poster', '2026-03-01T09:00:00.000Z')]);
+    const organization = createMemoryProjectOrganizationStore();
+    await organization.setDeleted('doc_a', '2026-12-01T10:00:00.000Z');
+    const { user } = renderDashboard(servicesFor(store, [], organization));
+    await openProjects(user);
+
+    await user.click(await screen.findByRole('button', { name: /^Trash\s*\d+ designs?$/ }));
+    await user.click(await screen.findByRole('button', { name: 'Delete forever' }));
+    await waitFor(() =>
+      expect(screen.queryByRole('heading', { name: 'Poster' })).not.toBeInTheDocument(),
+    );
+    expect(await store.list()).toEqual({ ok: true, value: [] });
+    expect(screen.getByText('Trash is empty')).toBeInTheDocument();
+  });
+
+  it('purges designs that have been in the Trash for 30 days', async () => {
+    const store = await seededStore([makeDocument('doc_a', 'Poster', '2026-03-01T09:00:00.000Z')]);
+    const organization = createMemoryProjectOrganizationStore();
+    // Deleted 40 days before the fixed "today" the dashboard runs the sweep with... the sweep
+    // uses the real clock, so anything before 2026-11 is comfortably past the 30-day window.
+    await organization.setDeleted('doc_a', '2026-01-01T00:00:00.000Z');
+    const { user } = renderDashboard(servicesFor(store, [], organization));
+    await openProjects(user);
+
+    await waitFor(async () => {
+      const remaining = await store.list();
+      expect(remaining.ok && remaining.value).toEqual([]);
+    });
+    await user.click(screen.getByRole('button', { name: /^Trash\s*0 designs?$/ }));
+    expect(screen.getByText('Trash is empty')).toBeInTheDocument();
   });
 });

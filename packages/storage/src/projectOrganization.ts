@@ -15,6 +15,11 @@ export interface ProjectOrganization {
   starred: boolean;
   folderId: string | null;
   updatedAt: string;
+  /**
+   * When the design was moved to the Trash (ISO timestamp). Null/absent means it is live.
+   * Soft-deleted designs are purged for good after `TRASH_RETENTION_DAYS`.
+   */
+  deletedAt?: string | null;
 }
 
 export interface ProjectOrganizationSnapshot {
@@ -36,6 +41,14 @@ export interface ProjectOrganizationStore {
   setStarred(
     projectId: string,
     starred: boolean,
+  ): Promise<Result<ProjectOrganization, ProjectOrganizationError>>;
+  /**
+   * Moves a design to the Trash (`deletedAt` = ISO now) or restores it (`deletedAt` = null).
+   * The record is kept while `deletedAt` is set even without a star or folder.
+   */
+  setDeleted(
+    projectId: string,
+    deletedAt: string | null,
   ): Promise<Result<ProjectOrganization, ProjectOrganizationError>>;
   setFolder(
     projectId: string,
@@ -137,6 +150,20 @@ export class MemoryProjectOrganizationStore implements ProjectOrganizationStore 
     return Promise.resolve(ok(record));
   }
 
+  setDeleted(
+    projectId: string,
+    deletedAt: string | null,
+  ): Promise<Result<ProjectOrganization, ProjectOrganizationError>> {
+    const existing = this.projects.get(projectId);
+    const record: ProjectOrganization = {
+      ...(existing ?? defaultProjectRecord(projectId, this.now())),
+      deletedAt,
+      updatedAt: this.now().toISOString(),
+    };
+    this.saveOrRemoveProject(record);
+    return Promise.resolve(ok(record));
+  }
+
   setFolder(
     projectId: string,
     folderId: string | null,
@@ -213,8 +240,10 @@ export class MemoryProjectOrganizationStore implements ProjectOrganizationStore 
   }
 
   private saveOrRemoveProject(record: ProjectOrganization) {
-    if (!record.starred && record.folderId === null) this.projects.delete(record.projectId);
-    else this.projects.set(record.projectId, record);
+    // A record with nothing interesting left is dropped; a trashed design is still something.
+    if (!record.starred && record.folderId === null && !record.deletedAt) {
+      this.projects.delete(record.projectId);
+    } else this.projects.set(record.projectId, record);
   }
 }
 

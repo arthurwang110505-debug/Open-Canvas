@@ -9,13 +9,20 @@ import {
   Pencil,
   Plus,
   Star,
+  Trash2,
   X,
 } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 
 import { useMediaQuery } from '../useMediaQuery';
 
-export type DashboardView = 'home' | 'projects' | 'templates' | 'starred' | `folder:${string}`;
+export type DashboardView =
+  | 'home'
+  | 'projects'
+  | 'templates'
+  | 'starred'
+  | 'trash'
+  | `folder:${string}`;
 
 interface HomeSidebarProps {
   activeView: DashboardView;
@@ -24,6 +31,7 @@ interface HomeSidebarProps {
   folders: readonly ProjectFolder[];
   projectCount: number;
   starredCount: number;
+  trashCount: number;
   folderCounts: ReadonlyMap<string, number>;
   onChangeView: (view: DashboardView) => void;
   onCreateDesign: () => void;
@@ -41,6 +49,7 @@ const MAIN_NAV: {
   { view: 'projects', label: 'Projects', icon: Folder },
   { view: 'templates', label: 'Templates', icon: LayoutTemplate },
   { view: 'starred', label: 'Starred', icon: Star },
+  { view: 'trash', label: 'Trash', icon: Trash2 },
 ];
 
 function NavButton({
@@ -88,6 +97,7 @@ export function HomeSidebar({
   folders,
   projectCount,
   starredCount,
+  trashCount,
   folderCounts,
   onChangeView,
   onCreateDesign,
@@ -212,6 +222,8 @@ export function HomeSidebar({
                   ? projectCount
                   : item.view === 'starred'
                     ? starredCount
+                    : item.view === 'trash'
+                      ? trashCount
                     : undefined
               }
               onClick={() => onChangeView(item.view)}
