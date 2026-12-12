@@ -25,10 +25,12 @@ describe('bundled photo catalogue', () => {
   it('searches titles and tags case-insensitively', () => {
     expect(searchBundledPhotos('')).toHaveLength(BUNDLED_PHOTOS.length);
     expect(searchBundledPhotos('OCEAN').map((photo) => photo.id)).toEqual(['ocean-waves']);
-    expect(searchBundledPhotos('texture').map((photo) => photo.id)).toEqual([
-      'concrete-wall',
-      'paper-texture',
-    ]);
+    // The texture set grows with the library, so assert membership rather than the exact list.
+    const textures = searchBundledPhotos('texture').map((photo) => photo.id);
+    expect(textures).toContain('concrete-wall');
+    expect(textures).toContain('paper-texture');
+    expect(textures).toContain('marble-surface');
+    expect(new Set(textures).size).toBe(textures.length);
     expect(searchBundledPhotos('zzzz')).toEqual([]);
   });
 });

@@ -2,7 +2,9 @@ import type { DesignDocument, ImageAsset, Result } from '@opencanvas/document';
 import { err, ok } from '@opencanvas/document';
 import {
   collectFontUsages,
+  DEFAULT_GIF_FPS,
   DEFAULT_VIDEO_FPS,
+  gifFrameSize,
   renderDocumentToPdf,
   renderDocumentToVideo,
   renderPageToSvg,
@@ -16,6 +18,12 @@ import { useAssetServices } from '../assets/useAssetServices';
 import { useEditorStore, useNotificationStore } from '../hooks';
 import { bundledPhotoUrl } from '../../assets/photos/catalog';
 import { ensureFontsLoaded } from '../../fonts/embed';
+import {
+  copyImageBlob,
+  copySvgMarkup,
+  imageClipboardAvailable,
+  textClipboardAvailable,
+} from './clipboard';
 import { useExportServices } from './useExportServices';
 import { exportFileName, type ExportExtension } from '../../fileNames';
 
@@ -38,7 +46,7 @@ export interface ExportRequestOptions {
   pageScope?: ExportPageScope;
   /** PNG only: leave the page background out so the file has a transparent background. */
   transparent?: boolean;
-  /** Video only: frames per second. Defaults to `DEFAULT_VIDEO_FPS`. */
+  /** Video/GIF only: frames per second. Defaults to `DEFAULT_VIDEO_FPS`/`DEFAULT_GIF_FPS`. */
   fps?: number;
   /** Video only: frame size cap. Defaults to `standard`. */
   quality?: VideoQuality;
@@ -61,16 +69,22 @@ export interface ExportProgress {
 export interface DesignExportApi {
   /** Which format is currently being produced, if any. */
   busy: ExportKind | null;
-  /** Frame progress while a video renders; null for single-file exports. */
+  /** Frame progress while a video or GIF renders; null for single-file exports. */
   progress: ExportProgress | null;
   /** Whether this browser can record video at all. */
   videoSupported: boolean;
   exportDesign: (kind: ExportKind, options?: ExportRequestOptions) => Promise<ExportOutcome>;
+  /**
+   * Renders a PNG or SVG and puts it on the system clipboard instead of downloading it —
+   * for pasting straight into slides, chat, or another design tool.
+   */
+  copyDesign: (kind: 'png' | 'svg', options?: ExportRequestOptions) => Promise<ExportOutcome>;
   exportPng: () => Promise<ExportOutcome>;
   exportJpg: () => Promise<ExportOutcome>;
   exportSvg: () => Promise<ExportOutcome>;
   exportPdf: () => Promise<ExportOutcome>;
   exportVideo: () => Promise<ExportOutcome>;
+  exportGif: () => Promise<ExportOutcome>;
 }
 
 /**
@@ -121,7 +135,9 @@ export function useDesignExport(): DesignExportApi {
           ? options.scale
           : RASTER_SCALE;
       const pageScope: ExportPageScope =
-        kind === 'pdf' || kind === 'video' ? (options.pageScope ?? 'all') : 'current';
+        kind === 'pdf' || kind === 'video' || kind === 'gif'
+          ? (options.pageScope ?? 'all')
+          : 'current';
       // PNG/SVG export the active page; PDF exports every page unless told otherwise. Collect
       // the fonts each included page actually needs before rendering (hidden elements are not
       // rendered, so they are skipped).
@@ -143,18 +159,27 @@ export function useDesignExport(): DesignExportApi {
         ...(services.measureText ? { measureText: services.measureText } : {}),
         ...(fontFaces.length > 0 ? { fontFaces } : {}),
       };
-      if (kind === 'video') {
-        if (!services.createVideoRecorder) {
-          return err('This browser cannot record video. Try Chrome, Edge, or Firefox.');
+      if (kind === 'video' || kind === 'gif') {
+        // Same frame loop for both; only the encoder differs. GIF needs no platform API,
+        // video needs `MediaRecorder` — so each format reports its own honest absence.
+        const createRecorder =
+          kind === 'gif' ? services.createGifRecorder : services.createVideoRecorder;
+        if (!createRecorder) {
+          return err(
+            kind === 'gif'
+              ? 'This browser cannot encode GIFs. Try a current version of Chrome, Edge, or Firefox.'
+              : 'This browser cannot record video. Try Chrome, Edge, or Firefox.',
+          );
         }
         // The recorder renders a page per frame, so the fixed page id is dropped here.
         const { pageId: _pageId, ...frameOptions } = svgOptions;
         const recorded = await renderDocumentToVideo(document, {
           pageIds: pages.map((page) => page.id),
-          fps: options.fps ?? DEFAULT_VIDEO_FPS,
-          ...(options.quality ? { quality: options.quality } : {}),
+          fps: options.fps ?? (kind === 'gif' ? DEFAULT_GIF_FPS : DEFAULT_VIDEO_FPS),
+          ...(kind === 'video' && options.quality ? { quality: options.quality } : {}),
+          ...(kind === 'gif' ? { frameSize: gifFrameSize } : {}),
           rasterize: services.rasterize,
-          createRecorder: services.createVideoRecorder,
+          createRecorder,
           svgOptions: frameOptions,
           onProgress: (completed, total) => {
             setProgress({ completed, total });
@@ -248,15 +273,69 @@ export function useDesignExport(): DesignExportApi {
     [notifications, produce, services],
   );
 
+  /**
+   * Renders a PNG or SVG — the same file Download would produce — and hands it to the
+   * clipboard instead. Capability is checked before rendering so the user is told upfront
+   * when a browser cannot paste images, not after waiting for a render.
+   */
+  const copy = useCallback(
+    async (kind: 'png' | 'svg', options?: ExportRequestOptions): Promise<ExportOutcome> => {
+      if (running.current) return { ok: false, error: 'Another export is already in progress.' };
+      const capability = kind === 'png' ? imageClipboardAvailable() : textClipboardAvailable();
+      if (!capability) {
+        const message =
+          kind === 'png'
+            ? 'This browser cannot copy images to the clipboard. Use Download instead.'
+            : 'This browser cannot copy text to the clipboard. Use Download instead.';
+        notifications.getState().show({ kind: 'error', title: 'Copy failed', message });
+        return { ok: false, error: message };
+      }
+      running.current = true;
+      setBusy(kind);
+      setProgress(null);
+      try {
+        const produced = await produce(kind, options);
+        if (!produced.ok) {
+          notifications
+            .getState()
+            .show({ kind: 'error', title: 'Copy failed', message: produced.error });
+          return { ok: false, error: produced.error };
+        }
+        if (kind === 'png') await copyImageBlob(produced.value.blob);
+        else await copySvgMarkup(await produced.value.blob.text());
+        notifications.getState().show({
+          kind: 'info',
+          title: 'Copied',
+          message:
+            kind === 'png'
+              ? `${produced.value.filename} is on the clipboard, ready to paste.`
+              : 'The SVG markup is on the clipboard, ready to paste into Figma or a text editor.',
+        });
+        return { ok: true, filename: produced.value.filename };
+      } catch (cause) {
+        const message = cause instanceof Error ? cause.message : String(cause);
+        notifications.getState().show({ kind: 'error', title: 'Copy failed', message });
+        return { ok: false, error: message };
+      } finally {
+        running.current = false;
+        setBusy(null);
+        setProgress(null);
+      }
+    },
+    [notifications, produce],
+  );
+
   return {
     busy,
     progress,
     videoSupported: services.createVideoRecorder !== undefined,
     exportDesign: run,
+    copyDesign: copy,
     exportPng: useCallback(() => run('png'), [run]),
     exportJpg: useCallback(() => run('jpg'), [run]),
     exportSvg: useCallback(() => run('svg'), [run]),
     exportPdf: useCallback(() => run('pdf'), [run]),
     exportVideo: useCallback(() => run('video'), [run]),
+    exportGif: useCallback(() => run('gif'), [run]),
   };
 }

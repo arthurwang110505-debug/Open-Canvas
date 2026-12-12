@@ -362,7 +362,9 @@ export function CanvasStage({ onOpenPageSettings, onOpenProperties }: CanvasStag
           ? 0.45
           : payload.kind === 'frame'
             ? 0.4
-            : 0.3;
+            : payload.kind === 'illustration'
+              ? 0.5
+              : 0.3;
     return Math.round(Math.min(size.width, size.height) * fraction * zoom);
   };
 
@@ -409,6 +411,7 @@ export function CanvasStage({ onOpenPageSettings, onOpenProperties }: CanvasStag
       } else if (payload.kind === 'frame') actions.addFrame(payload.frame, at);
       else if (payload.kind === 'chart') actions.addChart(payload.chart, at);
       else if (payload.kind === 'grid') actions.addGrid(payload.grid, at);
+      else if (payload.kind === 'illustration') actions.addIllustration(payload.illustration, at);
       else if (payload.kind === 'table') actions.addTable(at);
       else actions.addShape(payload.shape, at);
       return;

@@ -681,11 +681,17 @@ const COLLECTIONS: readonly Collection[] = [
   },
 ];
 
-/** Expands every collection into its cross-product of instances. */
+/**
+ * Expands every collection into its cross-product of instances.
+ *
+ * `flip` is a parity of the three variant indices, so any two instances that differ in
+ * exactly one axis — one palette, one type pairing, one copy theme — always land on opposite
+ * compositions. Without it, "anton vs bebas in the same colourway" is the same picture twice.
+ */
 export const GENERATED_INSTANCES: readonly TemplateInstance[] = COLLECTIONS.flatMap((collection) =>
-  collection.contents.flatMap((content) =>
-    collection.palettes.flatMap((palette) =>
-      collection.types.map((type) => ({
+  collection.contents.flatMap((content, contentIndex) =>
+    collection.palettes.flatMap((palette, paletteIndex) =>
+      collection.types.map((type, typeIndex) => ({
         id: `${content.slug}-${palette.slug}-${type.slug}`,
         label: `${content.label} · ${palette.label}`,
         description: content.description,
@@ -696,6 +702,7 @@ export const GENERATED_INSTANCES: readonly TemplateInstance[] = COLLECTIONS.flat
         palette: palette.palette,
         type: type.type,
         content: content.content,
+        ...((contentIndex + paletteIndex + typeIndex) % 2 === 1 ? { flip: true } : {}),
       })),
     ),
   ),

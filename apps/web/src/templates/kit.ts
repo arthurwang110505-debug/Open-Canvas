@@ -67,6 +67,14 @@ export interface PolygonOptions {
  */
 const AVERAGE_ADVANCE = 0.5;
 
+/**
+ * Conservative per-character advance for CTA labels, in ems.
+ *
+ * Measured against the shipped faces at semibold: mixed-case labels such as "Add to calendar"
+ * and "Watch the tour" average ≈0.55 em, so 0.56 keeps the worst case inside the pill.
+ */
+const PILL_LABEL_ADVANCE = 0.56;
+
 /** A fitted size never drops below this share of the size the layout asked for. */
 const MIN_FIT_SCALE = 0.42;
 
@@ -134,15 +142,27 @@ export class Frame {
   readonly width: number;
   readonly height: number;
   private readonly short: number;
+  /**
+   * Mirrors every horizontal placement left-to-right. Two cuts of one blueprint that share a
+   * palette read as the same design at thumbnail size; flipping one of them changes the
+   * composition itself, which colour and copy changes cannot do.
+   */
+  private readonly flip: boolean;
 
-  constructor(document: DesignDocument) {
+  constructor(document: DesignDocument, flip = false) {
     this.page = document.pages[0]!;
     this.width = document.size.width;
     this.height = document.size.height;
     this.short = Math.min(this.width, this.height);
+    this.flip = flip;
   }
 
-  static document(options: { templateId: string; name: string; presetId: string }): {
+  static document(options: {
+    templateId: string;
+    name: string;
+    presetId: string;
+    flip?: boolean;
+  }): {
     document: DesignDocument;
     frame: Frame;
   } {
@@ -154,7 +174,23 @@ export class Frame {
       templateId: options.templateId,
       source: 'template',
     });
-    return { document, frame: new Frame(document) };
+    return { document, frame: new Frame(document, options.flip ?? false) };
+  }
+
+  /** Mirrors a horizontal span: `x` as a share of the width, `w` its span. */
+  private mx(x: number, w: number): number {
+    return this.flip ? 1 - x - w : x;
+  }
+
+  /** Mirrors a pixel x-position whose size is a share of the short side (circles, icons). */
+  private mxPx(x: number, side: number): number {
+    return this.flip ? this.width - x - side : x;
+  }
+
+  private mirrorAlign(align: 'left' | 'center' | 'right' | undefined): 'left' | 'center' | 'right' {
+    const resolved = align ?? 'left';
+    if (!this.flip || resolved === 'center') return resolved;
+    return resolved === 'left' ? 'right' : 'left';
   }
 
   background(fill: string | Fill): void {
@@ -178,7 +214,7 @@ export class Frame {
     // where the size hit its floor.
     const lines = countLines(content, fontSize, width, tracking);
     const element = createTextElement({
-      x: Math.round(options.x * this.width),
+      x: Math.round(this.mx(options.x, options.w) * this.width),
       y: Math.round(options.y * this.height),
       width,
       height: Math.round(fontSize * lineHeight * lines + fontSize * 0.35),
@@ -187,7 +223,7 @@ export class Frame {
       fontSize,
       fontWeight: options.weight ?? 400,
       color: options.color ?? '#111827',
-      textAlign: options.align ?? 'left',
+      textAlign: this.mirrorAlign(options.align),
       lineHeight,
       letterSpacing: Math.round(tracking * fontSize),
       ...(options.opacity !== undefined ? { opacity: options.opacity } : {}),
@@ -198,7 +234,7 @@ export class Frame {
 
   rect(options: RectOptions): RectElement {
     const element = createRectElement({
-      x: Math.round(options.x * this.width),
+      x: Math.round(this.mx(options.x, options.w) * this.width),
       y: Math.round(options.y * this.height),
       width: Math.round(options.w * this.width),
       height: Math.round(options.h * this.height),
@@ -247,7 +283,7 @@ export class Frame {
     const side = Math.round(options.size * this.short);
     this.page.elements.push(
       createEllipseElement({
-        x: Math.round(options.x * this.width),
+        x: this.mxPx(Math.round(options.x * this.width), side),
         y: Math.round(options.y * this.height),
         width: side,
         height: side,
@@ -263,8 +299,11 @@ export class Frame {
 
   /** A polygon from points in page pixels (callers usually derive them from the frame). */
   polygon(points: readonly PathPoint[], options: PolygonOptions = {}): void {
+    const mirrored = this.flip
+      ? points.map((point) => ({ ...point, x: this.width - point.x }))
+      : points;
     this.page.elements.push(
-      createPathElement(points, {
+      createPathElement(mirrored, {
         fill: options.fill
           ? { type: 'solid', color: options.fill }
           : { type: 'solid', color: '#111827' },
@@ -287,8 +326,11 @@ export class Frame {
     this.page.elements.push(
       createPathElement(
         [
-          { x: Math.round(from.x * this.width), y: Math.round(from.y * this.height) },
-          { x: Math.round(to.x * this.width), y: Math.round(to.y * this.height) },
+          {
+            x: Math.round(this.mx(from.x, 0) * this.width),
+            y: Math.round(from.y * this.height),
+          },
+          { x: Math.round(this.mx(to.x, 0) * this.width), y: Math.round(to.y * this.height) },
         ],
         {
           stroke: { color: options.color, width: options.width },
@@ -308,7 +350,7 @@ export class Frame {
     this.page.elements.push(
       createIconElement({
         iconId,
-        x: Math.round(options.x * this.width),
+        x: this.mxPx(Math.round(options.x * this.width), side),
         y: Math.round(options.y * this.height),
         width: side,
         height: side,
@@ -318,7 +360,17 @@ export class Frame {
     );
   }
 
-  /** A filled pill with label text, used for calls to action. */
+  /**
+   * A filled pill with label text, used for calls to action.
+   *
+   * The label must stay inside the pill: a label that spills out is painted in the pill's text
+   * colour against the page background, where it is either invisible or reads as a broken word.
+   * Real metrics are unavailable at build time, so the label width is estimated with a
+   * conservative advance (measured across the catalogue's body faces at semibold, mixed-case
+   * labels run near 0.55 em per character) and the pill is widened to fit — growing only when
+   * the authored width is too narrow, and only as far as the page allows. If even that is not
+   * enough, the type steps down rather than letting letters leave the pill.
+   */
   pill(
     label: string,
     options: {
@@ -333,22 +385,33 @@ export class Frame {
       weight?: number;
     },
   ): void {
+    const pillHeight = (options.h * this.height) / this.short;
+    const baseSize = options.size ?? pillHeight * 0.48;
+    let sizePx = baseSize * this.short;
+    const labelWidth = (px: number) => label.length * px * PILL_LABEL_ADVANCE;
+    // Widen first (authoring keeps its type size); shrink only if the page edge says no.
+    const widened = Math.min(
+      Math.max(options.w, (labelWidth(sizePx) + sizePx) / this.width),
+      0.96 - options.x,
+    );
+    while (labelWidth(sizePx) + sizePx > widened * this.width && sizePx > 10) {
+      sizePx = Math.max(10, sizePx - Math.max(1, sizePx * 0.05));
+    }
+    const size = sizePx / this.short;
     this.rect({
       x: options.x,
       y: options.y,
-      w: options.w,
+      w: widened,
       h: options.h,
       fill: options.fill ?? '#111827',
       radius: options.h / 2,
     });
-    const pillHeight = (options.h * this.height) / this.short;
-    const size = options.size ?? pillHeight * 0.48;
     // Font size as a share of page height, so the label can be centred on the pill.
     const sizeInHeight = (size * this.short) / this.height;
     this.text(label, {
       x: options.x,
       y: options.y + options.h / 2 - sizeInHeight * 0.62,
-      w: options.w,
+      w: widened,
       size,
       weight: options.weight ?? 600,
       ...(options.color ? { color: options.color } : {}),

@@ -10,7 +10,7 @@ import { useDesignExport } from './export/useDesignExport';
  * and output dimensions are confirmed before anything is rendered.
  */
 export function ExportControls() {
-  const { busy, progress, videoSupported, exportDesign } = useDesignExport();
+  const { busy, progress, videoSupported, exportDesign, copyDesign } = useDesignExport();
   const [open, setOpen] = useState(false);
 
   // An in-flight export owns the dialog: dismissing it would hide the progress and result.
@@ -38,6 +38,7 @@ export function ExportControls() {
           progress={progress}
           videoSupported={videoSupported}
           onExport={exportDesign}
+          onCopy={copyDesign}
           onClose={handleClose}
         />
       ) : null}

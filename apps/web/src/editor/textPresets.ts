@@ -108,4 +108,18 @@ export const FONT_PAIRINGS: readonly FontPairing[] = [
     headingWeight: 600,
     bodyFamily: 'Manrope',
   },
+  {
+    id: 'technical',
+    label: 'Technical',
+    headingFamily: 'JetBrains Mono',
+    headingWeight: 700,
+    bodyFamily: 'Plus Jakarta Sans',
+  },
+  {
+    id: 'runway',
+    label: 'Runway',
+    headingFamily: 'Bodoni Moda',
+    headingWeight: 700,
+    bodyFamily: 'Raleway',
+  },
 ];

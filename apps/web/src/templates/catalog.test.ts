@@ -29,6 +29,31 @@ describe('the template catalogue', () => {
     for (const id of ids) expect(id).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);
   });
 
+  it('ships no two designs that are exact duplicates of each other', () => {
+    // Style pairs (anton/bebas, mixed-case/uppercase) differ in type or colour; only a
+    // byte-identical document after id-stripping counts as a duplicated design.
+    const byShape = new Map<string, string[]>();
+    for (const template of TEMPLATES) {
+      const document = template.build();
+      const shape = JSON.stringify({
+        size: document.size,
+        pages: document.pages.map((page) => ({
+          background: page.background,
+          elements: [...page.elements]
+            .map((element) => {
+              const copy = { ...element } as Record<string, unknown>;
+              delete copy['id'];
+              return copy;
+            })
+            .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))),
+        })),
+      });
+      byShape.set(shape, [...(byShape.get(shape) ?? []), template.id]);
+    }
+    const duplicates = [...byShape.values()].filter((group) => group.length > 1);
+    expect(duplicates).toEqual([]);
+  });
+
   it('has something in every gallery category', () => {
     const counts = new Map<string, number>();
     for (const template of TEMPLATES) {

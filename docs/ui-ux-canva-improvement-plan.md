@@ -479,3 +479,206 @@ Curved/warped text, GIF export, cloud photo search, AI generation, and realtime 
 ### Still open
 
 The mobile rail still scrolls horizontally with all ten tabs; the reduction in destinations it calls for is a navigation change rather than a styling one. Document surfaces — page thumbnails, template and share previews, Present mode — stay light on purpose: the app's theme must not repaint someone's artwork. Cloud photo search, AI generation, and realtime collaboration remain out of scope. Native `canvas`-dependent PNG/PDF runtime verification remains separate from the passing SVG/browser checks because the optional native dependency could not be built in this sandbox.
+
+## Twelfth sprint — content depth: photos 10 → 40 and an Illustrations library (2026-12-11)
+
+### What shipped
+
+- **Photo library 10 → 40.** Three content batches, every image made for the project and
+  dedicated to CC0 like the original ten: food (avocado toast, latte art, berries, citrus,
+  chocolate cake), life and work (desk workspace, notebook, typing hands, cozy and minimal
+  interiors, white sneakers), animals and plants (golden retriever, orange cat, monstera,
+  cherry blossom, succulents), landscapes and weather (mountain valley, autumn path, flower
+  meadow, sunset sky, fluffy clouds, seaside pier, rain on window, starry night), city
+  (crosswalk, neon street) and surfaces (marble, wood planks, linen, pastel gradient).
+  Generated at 1408 × 768, converted to WebP at ~1400 px per [photos.md](photos.md), catalogued
+  with real pixel sizes and 4–6 search tags each. The whole library is 4.4 MB.
+- **Illustrations category in Elements.** Eighteen flat-vector illustrations (mountain sunrise,
+  palm island, sailboat, hot-air balloon, rocket, coffee cup, gift, camera, music notes, book
+  stack, bicycle, umbrella, rainbow, potted plant, lightbulb, camping tent, moon and stars, ice
+  cream) with their own chip and section. Each illustration is a list of rects, ellipses and
+  polygons in a normalised 100 × 100 box that `buildIllustrationGroup` scales onto the page, so
+  the result is an ordinary editable group — move, resize, ungroup, recolour, export and undo all
+  work through the existing pipeline and no schema version was needed. The panel tile renders the
+  very same spec as inline SVG, so the preview, the canvas and the exported file share one
+  geometry source. Drag payloads, the drop ghost size and click-to-insert follow the chart/grid
+  pattern exactly.
+- **Category chips are now exclusive.** The per-section exclusion lists in `ElementsPanel`
+  collapsed into one `shows()` helper. This also fixes a latent bug the old lists had: the
+  Photos chip never hid the other sections, so choosing Photos still listed shapes, charts and
+  icons below it.
+- **Theme tests are cwd-independent.** `theme.test.ts` and `themeCoverage.test.ts` resolved
+  their fixture paths from `process.cwd()` and failed whenever `pnpm test` ran the aggregated
+  projects from the monorepo root (they failed on a clean checkout in this environment before
+  the fix). Both now resolve from `import.meta.url`.
+
+### Verification
+
+- Full workspace typecheck, ESLint (zero warnings), Prettier and production build pass.
+- Vitest: **937 tests in 91 files** pass (was 922/89), including new `illustrations.test.ts`
+  (catalogue bounds inside the 100 × 100 box, arc/ring helpers, per-illustration page bounds and
+  clamping, schema validity for all eighteen, an SVG golden with no `NaN`/`Infinity`, stroke
+  invariants) and `EditorIllustrations.test.tsx` (tile previews, exclusive chip, insert → named
+  group → one-step undo, search filtering, drag payload round-trip and drop at the pointer).
+  The photo catalogue tests now assert texture-search membership instead of an exact list as the
+  library grows.
+- Every illustration was rasterised into a contact sheet and reviewed visually before shipping:
+  all eighteen read as their intended artwork at panel size.
+
+### Still open
+
+Both libraries can grow without code changes: drop a WebP in `apps/web/src/assets/photos/`, add a catalogue entry, run
+the tests (photos), or add a spec to `ILLUSTRATION_SPECS` (illustrations). Curved text, cloud
+photo search, AI generation, and realtime collaboration remain out of scope or later-phase.
+Native `canvas`-dependent PNG/PDF runtime verification remains separate from the passing
+SVG/browser checks because the optional native dependency could not be built in this sandbox.
+
+## Thirteenth sprint — export polish: copy to clipboard and GIF (2026-12-11)
+
+Two items from the gap analysis's export row, both picked because they shorten the path from
+"made it" to "sent it":
+
+- **Copy to clipboard (D5).** The download dialog gained a secondary **Copy PNG / Copy SVG**
+  action beside Download. PNG goes on the clipboard as `image/png` at the size the dialog is
+  showing, so it pastes into slides and chat as an image; SVG goes as text (plain + HTML
+  flavors) so Figma, Illustrator, and code editors parse it. Capability is checked before
+  anything renders — a browser without `ClipboardItem` says so up front — and a refused write
+  surfaces the browser's own reason with a pointer to Download, which always works.
+  Implementation: `export/clipboard.ts` plus `copyDesign` on `useDesignExport`.
+- **GIF export.** The dialog offers **GIF** alongside Video: the same planned timeline and
+  frame loop (`renderDocumentToVideo`), a different recorder that quantises each frame with
+  `gifenc` (pure JavaScript — no `MediaRecorder`, so no capability gap) into a looping
+  GIF89a. Frames are capped at 640 px on the long edge and offered at 10 or 15 fps, both
+  stated in the summary before rendering. The encoder quantises on arrival, so a twenty
+  second design holds palette indices rather than RGBA copies.
+
+Test note for future work: `userEvent.setup()` installs its own clipboard stub, so tests
+must install their fake `navigator.clipboard` **after** `renderEditor()` — otherwise the
+write answers against user-event's implementation and the test's fake never sees the call.
+
+### Verification
+
+- Full workspace typecheck, ESLint (zero warnings), Prettier and production build pass.
+- Vitest: **956 tests in 94 files** pass (was 937/91), including `gif.test.ts` (GIF89a
+  header/trailer/loop extension, per-frame delays, frame-size cap, encoder refusal of bad
+  input, `frameSize` override through the shared video loop), `EditorGifExport.test.tsx`
+  (summary states the capped size/rate/length, GIF rates not video rates, the chosen fps
+  reaches the recorder, `.gif` filename and blob, the still-design note, page scope) and
+  `EditorCopyExport.test.tsx` (PNG written as `image/png`, copy honours the dialog's chosen
+  size, SVG markup as text, the `writeText` fallback, the absent-clipboard message before
+  rendering, and a refused write keeping the dialog open with the browser's reason).
+
+## Fourteenth sprint — template visual QA and startup fluency (2026-12-11)
+
+The user's brief for this sprint was two sentences: make everything feel as smooth as
+canva.com, and raise the templates' quality. Work was chosen accordingly — no list of
+annoyances was supplied, so both fronts were audited end to end.
+
+### Template visual QA (all 220 designs)
+
+A render pipeline was built outside the app (resvg + the catalogue's own 32 real font
+files, converted from the shipped woff2) so every design could be rasterised at its true
+metrics and reviewed as contact sheets. The first pass with fallback fonts lied; with the
+real faces the genuine defects were:
+
+- **CTA labels spilling out of their pills.** `kit.ts` `pill()` centred its label through
+  `Frame.text()`, whose `AVERAGE_ADVANCE = 0.5` underestimates real semibold faces
+  (~0.55–0.6 em). The label overflowed the pill and the spilled glyphs were painted in the
+  pill's text colour against the matching page background — invisible, reading as a broken
+  word ("et a reminder", "ook a spot", "eserve yours"). The fix is systemic in `pill()`:
+  label width is estimated at a conservative 0.56 em plus a one-em gutter, the pill widens
+  (only when the authored width is too narrow, and only up to the page edge), and the type
+  steps down as a last resort. Verified across every affected family: Founders Night ×8,
+  Studio Mug ×8, Listening room, Studio tour, Open studio, Archive drop, New drops.
+- **Sale numerals falling off their circle.** The `sale` blueprint centred its `price` box
+  at 0.68 of the width while the circle's centre sits at 0.73, so the first glyph left the
+  circle and white-on-cream read as a clipped number. The box is now centred on the circle
+  (0.46 + 0.54 = 1, so the box itself still passes the page-bounds test).
+- **The Einstein quote ran off the page.** "Creativity is intelligence having fun." at
+  64 px measures ~1067 px in a 920 px box on a 1080 px page — the export clipped the
+  opening letters while the canvas wrapped. It is now authored as two lines, which the
+  canvas and the SVG export both honour.
+- **Two hand-built A4 posters stopped halfway.** `poster-a4` is 2480 × 3508, but the Tokyo
+  and Mega Sale signature templates used coordinates authored for ~1500 px of height,
+  leaving 57–72 % of the sheet blank. Both layouts were re-authored for the real canvas:
+  band → mark → statement → rule → details for Tokyo; headline → badge mark → statement →
+  code bar for Mega Sale.
+
+A page-bounds audit (per-family advance estimates over all 220 rendered SVGs) and an
+exact-duplicate check (document hash after id-stripping) now guard the catalogue; the
+duplicate check is a permanent test, and the audit confirmed the two remaining flags were
+estimate false positives that the real-font review had already cleared.
+
+### Startup fluency
+
+- **Route-level code splitting.** The entry bundle was a single 1.88 MB (573 kB gzip)
+  chunk: the dashboard paid for the canvas engine, panels and export pipeline up front.
+  `ProjectEditor` (611 kB) and `ShareViewer` now load through `React.lazy` with a labelled
+  fallback, so the default route ships 502 kB + 760 kB shared (≈395 kB gzip, −31 %) and
+  the editor chunk arrives on demand.
+- **Template gallery builds what it shows.** The gallery built all 220 documents plus
+  orientation/colour metadata on mount (~31 ms of dead work) even though the editor panel
+  shows 18 cards and the home row 6, and the metadata walks were unused outside the full
+  page's refinement filters. Documents now build on first sight into a stable cache (so
+  thumbnail previews stay cached across keystrokes), and metadata computes only while a
+  refinement is active.
+
+### Verification
+
+- Full workspace typecheck, ESLint (zero warnings), Prettier and production build pass.
+- Vitest: **957 tests in 94 files** pass (was 956/94), including the new catalogue
+  duplicate check. Every fix above was re-rendered with the real-font pipeline and
+  reviewed visually: all previously clipped labels, both posters and all sale numerals
+  read correctly.
+
+## Fifteenth sprint — template variety and a bigger type library (2026-12-11)
+
+Two requests: "some of the templates look almost the same" and "I want more fonts in this
+studio".
+
+### Near-duplicate templates
+
+A colour-aware hash scan of all 220 renders (12×12 RGB, mean absolute difference) grouped
+the catalogue into near-identical clusters. The cause was structural: collections cross
+palette × type pairing × copy, but never composition — "anton vs bebas in the same
+colourway" was literally the same picture twice, and type-only pairs like Archivo/Roboto or
+Grotesk/Figtree were indistinguishable at thumbnail size.
+
+- **`Frame` gained a flip axis.** Every horizontal placement (text boxes and alignment,
+  rects, circles, icons, rules, polygons) mirrors left-to-right when the frame is built with
+  `flip`, so one blueprint yields two compositions. The three blueprints that hand-rolled
+  `options.flip` (split, cover, banner) now rely on the single implementation.
+- **The generator assigns flip by parity** of (content, palette, type) indices: any two
+  instances that differ in exactly one axis always land on opposite compositions, so a
+  single-axis pair can never render as the same picture. Eleven hand-made instances inside
+  clusters (design-week, open-studio, year-in-review, growth-report, less-better, …) were
+  given explicit flips.
+- **Verified by re-render**: quote marks jump corners, agenda numbers and rows switch sides,
+  sale circles swap flanks, stats titles alternate edges. The remaining hash-proximity is
+  genre similarity among pale minimal designs, not duplicated composition — every
+  single-axis pair now differs in layout.
+
+### More fonts
+
+Sixteen new OFL families, all self-hosted through `@fontsource` like the rest:
+
+- **Sans**: Plus Jakarta Sans, Raleway, Libre Franklin, Epilogue, Barlow.
+- **Serif**: Source Serif 4, Newsreader, Bodoni Moda, Literata.
+- **Display** (new picker group): Archivo Black, Alfa Slab One, Unbounded, Syne.
+- **Mono** (new picker group): JetBrains Mono, Space Mono.
+- **Handwriting**: Permanent Marker.
+
+The library is **49 families** across five picker groups (the `FontCategory` union and
+`FONT_CATEGORIES` gained `Display` and `Mono`; every consumer — properties panel,
+contextual toolbar, brand panel, export embedding — reads the registry, so no other code
+changed). Two font pairings were added to the Text panel (**Technical**: JetBrains Mono +
+Plus Jakarta Sans; **Runway**: Bodoni Moda + Raleway), `docs/fonts.md` now carries the full
+49-row table generated from the registry, and `fonts/catalog.test.ts` guards uniqueness,
+group coverage, real woff2 faces and sane weight lists.
+
+### Verification
+
+- Full workspace typecheck, ESLint (zero warnings), Prettier and production build pass.
+- Vitest: **960 tests in 95 files** pass (was 957/94), including the new font-catalogue
+  tests. The template suite (bounds, contrast, overlap, wrap, determinism, no exact
+  duplicates) passes with the flip axis active.

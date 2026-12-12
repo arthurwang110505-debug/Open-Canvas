@@ -1,8 +1,12 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, relative, resolve } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-const ROOTS = [resolve(process.cwd(), 'src'), resolve(process.cwd(), '../../packages/ui/src')];
+// Resolve against this file, not the working directory: the suite is run both from the package
+// and from the monorepo root (where `pnpm test` aggregates the projects), and both must work.
+const HERE = dirname(fileURLToPath(import.meta.url));
+const ROOTS = [HERE, resolve(HERE, '../../../packages/ui/src')];
 
 /**
  * Whole files that are deliberately one colour in both themes: Present mode is a darkened

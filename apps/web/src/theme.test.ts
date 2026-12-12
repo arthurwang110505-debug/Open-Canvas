@@ -4,7 +4,8 @@
    evaluated against a stub document. Reimplementing it in TypeScript would test a copy
    rather than the script that actually ships, which is the one that can go wrong. */
 import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 import { contrastRatio } from './templates/readability';
@@ -18,11 +19,10 @@ import {
   THEME_STORAGE_KEY,
 } from './theme';
 
-// Vitest runs with the package as its working directory.
-const THEME_CSS = readFileSync(
-  resolve(process.cwd(), '../../packages/ui/src/styles/theme.css'),
-  'utf8',
-);
+// Resolve against this file, not the working directory: the suite is run both from the package
+// and from the monorepo root (where `pnpm test` aggregates the projects), and both must work.
+const HERE = dirname(fileURLToPath(import.meta.url));
+const THEME_CSS = readFileSync(resolve(HERE, '../../../packages/ui/src/styles/theme.css'), 'utf8');
 
 /** Pulls `--color-*` declarations out of a block of the stylesheet. */
 function tokensIn(source: string): Record<string, string> {
@@ -172,7 +172,7 @@ describe('applying a theme', () => {
 
 describe('the pre-paint bootstrap', () => {
   // The inline copy in index.html is what actually runs; this keeps the two from drifting.
-  const html = readFileSync(resolve(process.cwd(), 'index.html'), 'utf8');
+  const html = readFileSync(resolve(HERE, '../index.html'), 'utf8');
 
   it('is present in the document head, before anything can paint', () => {
     expect(html).toContain(THEME_STORAGE_KEY);

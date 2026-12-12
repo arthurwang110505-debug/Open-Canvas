@@ -44,10 +44,12 @@ The current six-week UI/UX execution plan is in [ui-ux-canva-improvement-plan.md
 Delivered in Phase A/B and Phase C editing workflows:
 
 - [x] Element library: 372-icon vector catalogue, shapes, and reorderable tabs
-- [x] 60-design template gallery generated from layout blueprints
+- [x] 220-design template gallery generated from layout blueprints
 - [x] Linear/radial gradient fills for shapes and page backgrounds
 - [x] Text presets, display casing and bullet/numbered lists
-- [x] Bundled CC0 photo library (see [photos.md](photos.md))
+- [x] Bundled CC0 photo library, 40 photos (see [photos.md](photos.md))
+- [x] Illustrations: 18 flat-vector pieces in Elements → Illustrations, inserted as editable
+      groups whose panel preview, canvas render and export share one geometry spec
 - [x] Photo frames: rect/oval masks with cover/fill and the same crop on the canvas and in exports
 - [x] Adjust-photo mode: drag (or arrow-nudge) the photo inside a frame, one undo step per gesture
 - [x] Replace an image from the panel (bundled photo or upload) and by dropping a photo on it
@@ -58,8 +60,9 @@ Delivered in Phase A/B and Phase C editing workflows:
       equal-gap snapping, excluded from exports
 - [x] Labeled history panel: scrub or click any retained state without immediately losing redo
 
-Next in Phase C: the remaining quick gestures (C4), the local brand kit (C7), Magic Resize (C8),
-and the remaining items in the plan.
+Next in Phase C: the remaining quick gestures (C4) and the remaining items in the plan — the
+local brand kit (C7) and Magic Resize (C8) shipped in later UI/UX sprints (see
+[ui-ux-canva-improvement-plan.md](ui-ux-canva-improvement-plan.md)).
 
 ## Milestone 4 — AI assistant
 

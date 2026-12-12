@@ -1,5 +1,6 @@
 export * from './animation';
 export * from './fonts';
+export * from './gif';
 export * from './pdf';
 export * from './raster';
 export * from './svg';

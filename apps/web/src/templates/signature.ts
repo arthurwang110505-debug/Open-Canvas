@@ -512,37 +512,40 @@ function tplPosterEvent(): DesignDocument {
   });
   doc.pages[0]!.background = { type: 'solid', color: '#ffffff' };
   const page = doc.pages[0]!;
+  // The A4 canvas is 2480×3508: the previous coordinates were authored against roughly
+  // 1500px of height and left the bottom half of the poster blank. Everything now
+  // distributes across the full sheet — band → mark → statement → rule → details.
   page.elements.push(
     createRectElement({
       x: 0,
       y: 0,
       width,
-      height: 520,
+      height: 1460,
       fill: { type: 'solid', color: '#4f46e5' },
     }),
   );
   page.elements.push(
     createTextElement({
-      x: 120,
-      y: 120,
-      width: width - 240,
-      height: 80,
+      x: 200,
+      y: 280,
+      width: width - 400,
+      height: 140,
       text: 'DESIGN WEEK 2026',
-      fontSize: 52,
+      fontSize: 110,
       fontWeight: 700,
       color: '#ffffff',
-      letterSpacing: 4,
+      letterSpacing: 8,
       textAlign: 'center',
     }),
   );
   page.elements.push(
     createTextElement({
-      x: 140,
-      y: 240,
-      width: width - 280,
-      height: 200,
+      x: 240,
+      y: 540,
+      width: width - 480,
+      height: 520,
       text: 'TOKYO',
-      fontSize: 150,
+      fontSize: 420,
       fontWeight: 800,
       color: '#ffffff',
       textAlign: 'center',
@@ -550,7 +553,7 @@ function tplPosterEvent(): DesignDocument {
     }),
   );
   page.elements.push(
-    createPathElement(starPoints(width / 2, 700, 80, 30), {
+    createPathElement(starPoints(width / 2, 1950, 260, 110), {
       fill: { type: 'solid', color: '#fde68a' },
       stroke: { color: '#fde68a', width: 0 },
       closed: true,
@@ -558,39 +561,39 @@ function tplPosterEvent(): DesignDocument {
   );
   page.elements.push(
     createTextElement({
-      x: 160,
-      y: 900,
-      width: width - 320,
-      height: 240,
+      x: 300,
+      y: 2340,
+      width: width - 600,
+      height: 640,
       text: 'Three days\nof ideas',
-      fontSize: 110,
+      fontSize: 270,
       fontWeight: 800,
       color: '#0f172a',
       textAlign: 'center',
-      lineHeight: 0.9,
+      lineHeight: 0.95,
     }),
   );
   page.elements.push(
     createRectElement({
-      x: width / 2 - 40,
-      y: 1240,
-      width: 80,
-      height: 4,
+      x: width / 2 - 110,
+      y: 3040,
+      width: 220,
+      height: 14,
       fill: { type: 'solid', color: '#4f46e5' },
     }),
   );
   page.elements.push(
     createTextElement({
-      x: 200,
-      y: 1320,
-      width: width - 400,
-      height: 200,
+      x: 360,
+      y: 3180,
+      width: width - 720,
+      height: 240,
       text: 'Nov 12–14 · Shibuya Hikarie\nTickets at designweek.jp',
-      fontSize: 36,
+      fontSize: 84,
       fontWeight: 400,
       color: '#475569',
       textAlign: 'center',
-      lineHeight: 1.4,
+      lineHeight: 1.5,
     }),
   );
   return doc;
@@ -607,6 +610,8 @@ function tplPosterSale(): DesignDocument {
   });
   doc.pages[0]!.background = { type: 'solid', color: '#fef08a' };
   const page = doc.pages[0]!;
+  // Scaled for the full 2480×3508 A4 sheet: headline, badge mark, statement and code bar
+  // now span the poster instead of stopping just under a thousand pixels down.
   page.elements.push(
     createRectElement({
       x: 40,
@@ -614,17 +619,17 @@ function tplPosterSale(): DesignDocument {
       width: width - 80,
       height: height - 80,
       fill: { type: 'solid', color: '#ffffff' },
-      cornerRadius: 24,
+      cornerRadius: 40,
     }),
   );
   page.elements.push(
     createTextElement({
-      x: 120,
-      y: 160,
-      width: width - 240,
-      height: 120,
+      x: 240,
+      y: 260,
+      width: width - 480,
+      height: 420,
       text: 'MEGA SALE',
-      fontSize: 140,
+      fontSize: 300,
       fontWeight: 800,
       color: '#dc2626',
       textAlign: 'center',
@@ -632,7 +637,7 @@ function tplPosterSale(): DesignDocument {
     }),
   );
   page.elements.push(
-    createPathElement(hexagonPoints(width / 2 - 90, 420, 180, 180), {
+    createPathElement(hexagonPoints(width / 2 - 560, 1060, 1120, 1120), {
       fill: { type: 'solid', color: '#fde68a' },
       stroke: { color: '#f59e0b', width: 0 },
       closed: true,
@@ -640,52 +645,53 @@ function tplPosterSale(): DesignDocument {
   );
   page.elements.push(
     createTextElement({
-      x: width / 2 - 70,
-      y: 475,
-      width: 140,
-      height: 70,
+      x: width / 2 - 800,
+      y: 1440,
+      width: 1600,
+      height: 400,
       text: '70%',
-      fontSize: 58,
+      fontSize: 400,
       fontWeight: 800,
       textAlign: 'center',
       color: '#92400e',
+      lineHeight: 0.9,
     }),
   );
   page.elements.push(
     createTextElement({
-      x: 120,
-      y: 700,
-      width: width - 240,
-      height: 100,
+      x: 300,
+      y: 2400,
+      width: width - 600,
+      height: 200,
       text: 'Everything must go',
-      fontSize: 52,
-      fontWeight: 600,
+      fontSize: 150,
+      fontWeight: 700,
       color: '#1f2937',
       textAlign: 'center',
     }),
   );
   page.elements.push(
     createRectElement({
-      x: 760,
-      y: 900,
-      width: 960,
-      height: 80,
+      x: width / 2 - 640,
+      y: 2740,
+      width: 1280,
+      height: 210,
       fill: { type: 'solid', color: '#111827' },
-      cornerRadius: 12,
+      cornerRadius: 48,
     }),
   );
   page.elements.push(
     createTextElement({
-      x: 760,
-      y: 922,
-      width: 960,
-      height: 36,
+      x: width / 2 - 640,
+      y: 2795,
+      width: 1280,
+      height: 110,
       text: 'Use code: BIG70',
-      fontSize: 30,
+      fontSize: 84,
       fontWeight: 700,
       textAlign: 'center',
       color: '#ffffff',
-      letterSpacing: 2,
+      letterSpacing: 8,
     }),
   );
   return doc;
@@ -886,7 +892,9 @@ function tplQuote(): DesignDocument {
       y: 260,
       width: 920,
       height: 420,
-      text: 'Creativity is intelligence having fun.',
+      // Broken across two lines: at 64px the single line measures ~1067px and runs off both
+      // edges of the 1080px page (the canvas wraps; the export must agree).
+      text: 'Creativity is intelligence\nhaving fun.',
       fontSize: 64,
       fontWeight: 700,
       color: '#ffffff',

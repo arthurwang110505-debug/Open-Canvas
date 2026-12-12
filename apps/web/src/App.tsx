@@ -1,12 +1,37 @@
 import { Button, TooltipProvider } from '@opencanvas/ui';
+import { LoaderCircle } from 'lucide-react';
+import { Suspense, lazy } from 'react';
 
 import { useThemeEffect } from './useAppTheme';
 import { Dashboard } from './projects/Dashboard';
-import { ProjectEditor } from './projects/ProjectEditor';
 import type { ProjectsServices } from './projects/ProjectsContext';
 import { ProjectsProvider } from './projects/ProjectsProvider';
 import { navigate, useRoute } from './router';
-import { ShareViewer } from './share/ShareViewer';
+
+// The editor (canvas engine, panels, export pipeline) and the share viewer are split out of
+// the entry bundle: the dashboard is the default route and should not pay for them in parse
+// time. One megabyte-plus of editor code sat in the initial chunk before this split.
+const ProjectEditor = lazy(() =>
+  import('./projects/ProjectEditor').then((module) => ({ default: module.ProjectEditor })),
+);
+const ShareViewer = lazy(() =>
+  import('./share/ShareViewer').then((module) => ({ default: module.ShareViewer })),
+);
+
+function RouteFallback({ label }: { label: string }) {
+  return (
+    <div
+      role="status"
+      aria-label={label}
+      className="grid h-full place-items-center bg-background p-6"
+    >
+      <div className="flex flex-col items-center gap-3">
+        <LoaderCircle className="size-6 animate-spin text-muted-foreground" aria-hidden="true" />
+        <p className="text-sm text-muted-foreground">{label}</p>
+      </div>
+    </div>
+  );
+}
 
 function UnknownRoute({ path }: { path: string }) {
   return (
@@ -31,9 +56,17 @@ function Routes() {
       return <Dashboard />;
     case 'editor':
       // Keyed by project so switching designs remounts the editor with a fresh store.
-      return <ProjectEditor key={route.projectId} projectId={route.projectId} />;
+      return (
+        <Suspense fallback={<RouteFallback label="Opening your design…" />}>
+          <ProjectEditor key={route.projectId} projectId={route.projectId} />
+        </Suspense>
+      );
     case 'share':
-      return <ShareViewer shareId={route.shareId} />;
+      return (
+        <Suspense fallback={<RouteFallback label="Opening shared design…" />}>
+          <ShareViewer shareId={route.shareId} />
+        </Suspense>
+      );
     case 'not-found':
       return <UnknownRoute path={route.path} />;
   }

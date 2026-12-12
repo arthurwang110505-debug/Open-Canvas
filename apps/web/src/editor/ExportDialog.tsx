@@ -1,11 +1,25 @@
 import {
+  DEFAULT_GIF_FPS,
+  GIF_FPS_OPTIONS,
+  GIF_LONG_EDGE,
+  gifFrameSize,
   planVideoTimeline,
   videoFrameSize,
   VIDEO_FPS_OPTIONS,
   type VideoQuality,
 } from '@opencanvas/export';
 import { Button, Dialog, cn } from '@opencanvas/ui';
-import { Download, FileImage, FileText, Film, LoaderCircle, PenTool, X } from 'lucide-react';
+import {
+  Copy,
+  Download,
+  FileImage,
+  FileText,
+  Film,
+  LoaderCircle,
+  PenTool,
+  Repeat,
+  X,
+} from 'lucide-react';
 import { useId, useMemo, useState, type ReactNode } from 'react';
 
 import { exportFileName } from '../fileNames';
@@ -57,6 +71,13 @@ const FORMATS: readonly FormatOption[] = [
     icon: <FileText />,
   },
   {
+    kind: 'gif',
+    name: 'GIF',
+    tag: 'Animation',
+    description: 'A looping animation that plays anywhere — chat, docs, and slides.',
+    icon: <Repeat />,
+  },
+  {
     kind: 'video',
     name: 'Video',
     tag: 'Animation',
@@ -98,6 +119,11 @@ export interface ExportDialogProps {
       quality?: VideoQuality;
     },
   ) => Promise<ExportOutcome>;
+  /**
+   * Puts the chosen PNG or SVG on the clipboard instead of downloading it. Shown as a
+   * secondary action only for the formats it can actually produce.
+   */
+  onCopy?: (kind: 'png' | 'svg', options?: { scale?: number }) => Promise<ExportOutcome>;
   onClose: () => void;
 }
 
@@ -111,6 +137,7 @@ export function ExportDialog({
   progress = null,
   videoSupported = true,
   onExport,
+  onCopy,
   onClose,
 }: ExportDialogProps) {
   const titleId = useId();
@@ -122,6 +149,9 @@ export function ExportDialog({
   const [pageScope, setPageScope] = useState<ExportPageScope>('all');
   const [transparent, setTransparent] = useState<boolean>(false);
   const [fps, setFps] = useState<number>(30);
+  // GIF keeps its own rate: 30 fps makes a file nobody wants to paste, and the offered
+  // options differ from video's, so sharing one state would leave no radio selected.
+  const [gifFps, setGifFps] = useState<number>(DEFAULT_GIF_FPS);
   const [quality, setQuality] = useState<VideoQuality>('standard');
   const [error, setError] = useState<string | null>(null);
 
@@ -135,20 +165,26 @@ export function ExportDialog({
   const outputWidth = Math.round(document.size.width * scale);
   const outputHeight = Math.round(document.size.height * scale);
   // The recorder decides the container, so the dialog names the common case and the note
-  // under the video options explains the other one.
+  // under the video options explains the other one. GIF names itself: the encoder always
+  // produces image/gif.
   const filename = exportFileName(document.name, format === 'video' ? 'webm' : format);
 
   const isRaster = format === 'png' || format === 'jpg';
   const isVideo = format === 'video';
+  const isGif = format === 'gif';
+  const isAnimated = isVideo || isGif;
+  // Each animated format carries its own rate so switching between them restores a
+  // selected option instead of a value the format does not offer.
+  const activeFps = isGif ? gifFps : fps;
 
   // The timeline is planned here so the dialog can state the real length and frame count
   // before anything is rendered — the same plan the recorder will follow.
   const video = useMemo(() => {
     const pageIds = pageScope === 'all' ? document.pages.map((page) => page.id) : [activePageId];
-    const planned = planVideoTimeline(document, { pageIds, fps });
-    const size = videoFrameSize(document.size, quality);
+    const planned = planVideoTimeline(document, { pageIds, fps: activeFps });
+    const size = isGif ? gifFrameSize(document.size) : videoFrameSize(document.size, quality);
     return { plan: planned.ok ? planned.value : null, size };
-  }, [activePageId, document, fps, pageScope, quality]);
+  }, [activePageId, document, activeFps, isGif, pageScope, quality]);
 
   const videoPageLabel =
     pageScope === 'all'
@@ -164,9 +200,9 @@ export function ExportDialog({
         ? `${outputWidth} × ${outputHeight} px · ${pageLabel.toLowerCase()} (current page only)`
         : format === 'svg'
           ? `${document.size.width} × ${document.size.height} · vector · current page only`
-          : format === 'video'
+          : isAnimated
             ? video.plan
-              ? `${video.size.width.toString()} × ${video.size.height.toString()} px · ${fps.toString()} fps · ${formatSeconds(
+              ? `${video.size.width.toString()} × ${video.size.height.toString()} px · ${activeFps.toString()} fps · ${formatSeconds(
                   video.plan.duration,
                 )} · ${videoPageLabel}`
               : 'This design has no pages to record.'
@@ -183,10 +219,21 @@ export function ExportDialog({
     setError(null);
     const outcome = await onExport(format, {
       scale: isRaster ? scale : RASTER_SCALE,
-      pageScope: format === 'pdf' || isVideo ? pageScope : 'current',
+      pageScope: format === 'pdf' || isAnimated ? pageScope : 'current',
       ...(format === 'png' ? { transparent } : {}),
       ...(isVideo ? { fps, quality } : {}),
+      ...(isGif ? { fps: gifFps } : {}),
     });
+    if (outcome.ok) onClose();
+    else setError(outcome.error);
+  };
+
+  // Copy renders the same file Download would, at the size the dialog is showing, and
+  // hands it to the clipboard. It exists only for the formats that paste as themselves.
+  const handleCopy = async () => {
+    setError(null);
+    if (!onCopy || (format !== 'png' && format !== 'svg')) return;
+    const outcome = await onCopy(format, { scale: isRaster ? scale : RASTER_SCALE });
     if (outcome.ok) onClose();
     else setError(outcome.error);
   };
@@ -366,7 +413,7 @@ export function ExportDialog({
               </div>
             ) : null}
 
-            {isVideo ? (
+            {isAnimated ? (
               <>
                 <div>
                   <p id="export-fps-label" className="text-xs font-medium">
@@ -377,17 +424,17 @@ export function ExportDialog({
                     aria-labelledby="export-fps-label"
                     className="mt-1.5 flex gap-1.5"
                   >
-                    {VIDEO_FPS_OPTIONS.map((option) => (
+                    {(isGif ? GIF_FPS_OPTIONS : VIDEO_FPS_OPTIONS).map((option) => (
                       <button
                         key={option}
                         type="button"
                         role="radio"
-                        aria-checked={fps === option}
+                        aria-checked={activeFps === option}
                         aria-label={`${option.toString()} frames per second`}
-                        onClick={() => setFps(option)}
+                        onClick={() => (isGif ? setGifFps(option) : setFps(option))}
                         className={cn(
                           'flex-1 rounded-lg border px-2 py-1.5 text-xs font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                          fps === option
+                          activeFps === option
                             ? 'border-primary bg-primary/10 text-primary'
                             : 'border-border text-muted-foreground hover:text-foreground',
                         )}
@@ -398,38 +445,40 @@ export function ExportDialog({
                   </div>
                 </div>
 
-                <div>
-                  <p id="export-quality-label" className="text-xs font-medium">
-                    Quality
-                  </p>
-                  <div
-                    role="radiogroup"
-                    aria-labelledby="export-quality-label"
-                    className="mt-1.5 flex gap-1.5"
-                  >
-                    {QUALITY_OPTIONS.map((option) => {
-                      const size = videoFrameSize(document.size, option.value);
-                      return (
-                        <button
-                          key={option.value}
-                          type="button"
-                          role="radio"
-                          aria-checked={quality === option.value}
-                          aria-label={`${option.label} — ${size.width.toString()} by ${size.height.toString()} pixels`}
-                          onClick={() => setQuality(option.value)}
-                          className={cn(
-                            'flex-1 rounded-lg border px-2 py-1.5 text-xs font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                            quality === option.value
-                              ? 'border-primary bg-primary/10 text-primary'
-                              : 'border-border text-muted-foreground hover:text-foreground',
-                          )}
-                        >
-                          {option.label} · {size.width}p
-                        </button>
-                      );
-                    })}
+                {isVideo ? (
+                  <div>
+                    <p id="export-quality-label" className="text-xs font-medium">
+                      Quality
+                    </p>
+                    <div
+                      role="radiogroup"
+                      aria-labelledby="export-quality-label"
+                      className="mt-1.5 flex gap-1.5"
+                    >
+                      {QUALITY_OPTIONS.map((option) => {
+                        const size = videoFrameSize(document.size, option.value);
+                        return (
+                          <button
+                            key={option.value}
+                            type="button"
+                            role="radio"
+                            aria-checked={quality === option.value}
+                            aria-label={`${option.label} — ${size.width.toString()} by ${size.height.toString()} pixels`}
+                            onClick={() => setQuality(option.value)}
+                            className={cn(
+                              'flex-1 rounded-lg border px-2 py-1.5 text-xs font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                              quality === option.value
+                                ? 'border-primary bg-primary/10 text-primary'
+                                : 'border-border text-muted-foreground hover:text-foreground',
+                            )}
+                          >
+                            {option.label} · {size.width}p
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
-                </div>
+                ) : null}
 
                 <div>
                   <p id="export-video-pages-label" className="text-xs font-medium">
@@ -475,12 +524,16 @@ export function ExportDialog({
 
                 <p className="text-[11px] leading-relaxed text-muted-foreground">
                   {video.plan && !video.plan.animated
-                    ? 'Nothing here is animated yet, so the video holds the design still. Add an entrance under Animate in the Properties panel.'
-                    : 'Each page plays its entrance animations, then holds. Recorded in this browser, so the design never leaves your device.'}
+                    ? `Nothing here is animated yet, so the ${isGif ? 'GIF' : 'video'} holds the design still. Add an entrance under Animate in the Properties panel.`
+                    : isGif
+                      ? 'Each page plays its entrance animations, then loops. Encoded in this browser, so the design never leaves your device.'
+                      : 'Each page plays its entrance animations, then holds. Recorded in this browser, so the design never leaves your device.'}
                   {video.plan?.truncated
                     ? ' The design is longer than this format allows, so the recording stops partway.'
                     : ''}{' '}
-                  Saved as WebM, or MP4 where that is what the browser records.
+                  {isGif
+                    ? `Capped at ${GIF_LONG_EDGE.toString()} px so the file stays small enough to paste anywhere.`
+                    : 'Saved as WebM, or MP4 where that is what the browser records.'}
                 </p>
               </>
             ) : null}
@@ -510,6 +563,17 @@ export function ExportDialog({
           <Button variant="outline" className="rounded-full" onClick={onClose} disabled={exporting}>
             Cancel
           </Button>
+          {onCopy && (format === 'png' || format === 'svg') ? (
+            <Button
+              variant="outline"
+              className="rounded-full"
+              onClick={() => void handleCopy()}
+              disabled={exporting}
+            >
+              <Copy aria-hidden="true" />
+              Copy {format.toUpperCase()}
+            </Button>
+          ) : null}
           <Button
             className="rounded-full"
             onClick={() => void handleDownload()}
