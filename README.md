@@ -13,7 +13,7 @@ posters, social media graphics, presentation covers and other visual content.
 > with undo/redo, nested copy/cut/paste, Alt-drag duplication, style copy/paste, non-printing
 > rulers and guides, and a navigable history timeline. The editor ships a 220-design template gallery (twelve
 > hand-tuned designs plus cuts generated from layout blueprints), a 372-icon vector catalogue,
-> an 18-piece flat-vector illustration library, 33 bundled OFL typefaces that are embedded in every
+> an 18-piece flat-vector illustration library, 49 bundled OFL typefaces that are embedded in every
 > export, linear/radial gradient fills for shapes and page backgrounds, text style presets with
 > display casing and bullet/numbered lists, and a 40-photo CC0 library (see [docs/photos.md](docs/photos.md)).
 > AI assistance and cloud sync are not implemented yet.

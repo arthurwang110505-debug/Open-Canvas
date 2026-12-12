@@ -228,6 +228,7 @@ export const INSTANCES: readonly TemplateInstance[] = [
     presetId: 'poster-a4',
     tags: ['poster', 'music', 'bold'],
     blueprint: 'big-type',
+    flip: true,
     palette: { bg: '#fafafa', ink: '#09090b', accent: '#db2777', soft: '#f4f4f5' },
     type: { display: 'Archivo', body: 'Space Grotesk' },
     content: {
@@ -472,6 +473,7 @@ export const INSTANCES: readonly TemplateInstance[] = [
     presetId: 'poster-a4',
     tags: ['poster', 'quote', 'minimal'],
     blueprint: 'quote',
+    flip: true,
     palette: { bg: '#f5f5f4', ink: '#171717', accent: '#78716c', soft: '#e7e5e4' },
     type: { display: 'Instrument Serif', body: 'Inter' },
     content: {
@@ -506,6 +508,7 @@ export const INSTANCES: readonly TemplateInstance[] = [
     presetId: 'presentation-16-9',
     tags: ['annual', 'kpi', 'report'],
     blueprint: 'stats',
+    flip: true,
     palette: { bg: '#f8fafc', ink: '#0f172a', accent: '#2563eb', soft: '#e2e8f0' },
     type: { display: 'Space Grotesk', body: 'Inter' },
     content: {
@@ -527,6 +530,7 @@ export const INSTANCES: readonly TemplateInstance[] = [
     presetId: 'presentation-16-9',
     tags: ['quarterly', 'growth', 'business'],
     blueprint: 'stats',
+    flip: true,
     palette: { bg: '#f0fdf4', ink: '#052e16', accent: '#16a34a', soft: '#dcfce7' },
     type: { display: 'Manrope', body: 'Manrope' },
     content: {
@@ -614,6 +618,7 @@ export const INSTANCES: readonly TemplateInstance[] = [
     presetId: 'presentation-16-9',
     tags: ['team', 'offsite', 'agenda'],
     blueprint: 'agenda',
+    flip: true,
     palette: { bg: '#eff6ff', ink: '#172554', accent: '#1d4ed8', soft: '#dbeafe' },
     type: { display: 'Space Grotesk', body: 'Inter' },
     content: {
@@ -636,6 +641,7 @@ export const INSTANCES: readonly TemplateInstance[] = [
     presetId: 'presentation-16-9',
     tags: ['launch', 'plan', 'timeline'],
     blueprint: 'agenda',
+    flip: true,
     palette: { bg: '#fdf2f8', ink: '#500724', accent: '#be185d', soft: '#fce7f3' },
     type: { display: 'Outfit', body: 'DM Sans' },
     content: {
@@ -734,6 +740,7 @@ export const INSTANCES: readonly TemplateInstance[] = [
     presetId: 'poster-a4',
     tags: ['poster', 'event', 'design'],
     blueprint: 'event',
+    flip: true,
     palette: { bg: '#f5f3ff', ink: '#2e1065', accent: '#7c3aed', soft: '#ddd6fe' },
     type: { display: 'Space Grotesk', body: 'Archivo' },
     content: {
@@ -772,6 +779,7 @@ export const INSTANCES: readonly TemplateInstance[] = [
     presetId: 'poster-a4',
     tags: ['poster', 'studio', 'weekend'],
     blueprint: 'event',
+    flip: true,
     palette: { bg: '#f0fdfa', ink: '#134e4a', accent: '#0d9488', soft: '#ccfbf1' },
     type: { display: 'Outfit', body: 'DM Sans' },
     content: {
@@ -793,6 +801,7 @@ export const INSTANCES: readonly TemplateInstance[] = [
     presetId: 'business-card',
     tags: ['business card', 'designer', 'minimal'],
     blueprint: 'profile',
+    flip: true,
     palette: {
       bg: '#fafaf9',
       ink: '#18181b',
@@ -817,6 +826,7 @@ export const INSTANCES: readonly TemplateInstance[] = [
     presetId: 'business-card',
     tags: ['business card', 'photography', 'warm'],
     blueprint: 'profile',
+    flip: true,
     palette: {
       bg: '#fef3c7',
       ink: '#451a03',
@@ -923,6 +933,7 @@ export const INSTANCES: readonly TemplateInstance[] = [
     presetId: 'youtube-thumbnail',
     tags: ['youtube', 'episode', 'thumbnail'],
     blueprint: 'banner',
+    flip: true,
     palette: {
       bg: '#0b1220',
       ink: '#f8fafc',

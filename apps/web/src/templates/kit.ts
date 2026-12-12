@@ -142,15 +142,27 @@ export class Frame {
   readonly width: number;
   readonly height: number;
   private readonly short: number;
+  /**
+   * Mirrors every horizontal placement left-to-right. Two cuts of one blueprint that share a
+   * palette read as the same design at thumbnail size; flipping one of them changes the
+   * composition itself, which colour and copy changes cannot do.
+   */
+  private readonly flip: boolean;
 
-  constructor(document: DesignDocument) {
+  constructor(document: DesignDocument, flip = false) {
     this.page = document.pages[0]!;
     this.width = document.size.width;
     this.height = document.size.height;
     this.short = Math.min(this.width, this.height);
+    this.flip = flip;
   }
 
-  static document(options: { templateId: string; name: string; presetId: string }): {
+  static document(options: {
+    templateId: string;
+    name: string;
+    presetId: string;
+    flip?: boolean;
+  }): {
     document: DesignDocument;
     frame: Frame;
   } {
@@ -162,7 +174,23 @@ export class Frame {
       templateId: options.templateId,
       source: 'template',
     });
-    return { document, frame: new Frame(document) };
+    return { document, frame: new Frame(document, options.flip ?? false) };
+  }
+
+  /** Mirrors a horizontal span: `x` as a share of the width, `w` its span. */
+  private mx(x: number, w: number): number {
+    return this.flip ? 1 - x - w : x;
+  }
+
+  /** Mirrors a pixel x-position whose size is a share of the short side (circles, icons). */
+  private mxPx(x: number, side: number): number {
+    return this.flip ? this.width - x - side : x;
+  }
+
+  private mirrorAlign(align: 'left' | 'center' | 'right' | undefined): 'left' | 'center' | 'right' {
+    const resolved = align ?? 'left';
+    if (!this.flip || resolved === 'center') return resolved;
+    return resolved === 'left' ? 'right' : 'left';
   }
 
   background(fill: string | Fill): void {
@@ -186,7 +214,7 @@ export class Frame {
     // where the size hit its floor.
     const lines = countLines(content, fontSize, width, tracking);
     const element = createTextElement({
-      x: Math.round(options.x * this.width),
+      x: Math.round(this.mx(options.x, options.w) * this.width),
       y: Math.round(options.y * this.height),
       width,
       height: Math.round(fontSize * lineHeight * lines + fontSize * 0.35),
@@ -195,7 +223,7 @@ export class Frame {
       fontSize,
       fontWeight: options.weight ?? 400,
       color: options.color ?? '#111827',
-      textAlign: options.align ?? 'left',
+      textAlign: this.mirrorAlign(options.align),
       lineHeight,
       letterSpacing: Math.round(tracking * fontSize),
       ...(options.opacity !== undefined ? { opacity: options.opacity } : {}),
@@ -206,7 +234,7 @@ export class Frame {
 
   rect(options: RectOptions): RectElement {
     const element = createRectElement({
-      x: Math.round(options.x * this.width),
+      x: Math.round(this.mx(options.x, options.w) * this.width),
       y: Math.round(options.y * this.height),
       width: Math.round(options.w * this.width),
       height: Math.round(options.h * this.height),
@@ -255,7 +283,7 @@ export class Frame {
     const side = Math.round(options.size * this.short);
     this.page.elements.push(
       createEllipseElement({
-        x: Math.round(options.x * this.width),
+        x: this.mxPx(Math.round(options.x * this.width), side),
         y: Math.round(options.y * this.height),
         width: side,
         height: side,
@@ -271,8 +299,11 @@ export class Frame {
 
   /** A polygon from points in page pixels (callers usually derive them from the frame). */
   polygon(points: readonly PathPoint[], options: PolygonOptions = {}): void {
+    const mirrored = this.flip
+      ? points.map((point) => ({ ...point, x: this.width - point.x }))
+      : points;
     this.page.elements.push(
-      createPathElement(points, {
+      createPathElement(mirrored, {
         fill: options.fill
           ? { type: 'solid', color: options.fill }
           : { type: 'solid', color: '#111827' },
@@ -295,8 +326,11 @@ export class Frame {
     this.page.elements.push(
       createPathElement(
         [
-          { x: Math.round(from.x * this.width), y: Math.round(from.y * this.height) },
-          { x: Math.round(to.x * this.width), y: Math.round(to.y * this.height) },
+          {
+            x: Math.round(this.mx(from.x, 0) * this.width),
+            y: Math.round(from.y * this.height),
+          },
+          { x: Math.round(this.mx(to.x, 0) * this.width), y: Math.round(to.y * this.height) },
         ],
         {
           stroke: { color: options.color, width: options.width },
@@ -316,7 +350,7 @@ export class Frame {
     this.page.elements.push(
       createIconElement({
         iconId,
-        x: Math.round(options.x * this.width),
+        x: this.mxPx(Math.round(options.x * this.width), side),
         y: Math.round(options.y * this.height),
         width: side,
         height: side,

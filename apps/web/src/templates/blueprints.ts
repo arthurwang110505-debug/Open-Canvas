@@ -42,6 +42,7 @@ function start(options: BlueprintOptions) {
     templateId: options.templateId,
     name: options.name,
     presetId: options.presetId,
+    flip: options.flip,
   });
   const palette = resolvePalette(options.palette);
   frame.background(options.background ?? palette.bg);
@@ -119,8 +120,10 @@ const split: Blueprint = {
   id: 'split',
   build: (options) => {
     const { document, frame, palette, content, type } = start(options);
-    const panelX = options.flip ? 0 : 0.56;
-    const textX = options.flip ? 0.51 : 0.07;
+    // Geometry mirrors automatically when `options.flip` is set; only the icon choice is a
+    // semantic swap the layout cannot derive.
+    const panelX = 0.56;
+    const textX = 0.07;
     const textWidth = 0.42;
     frame.rect({ x: panelX, y: 0, w: 0.44, h: 1, fill: palette.accent });
     frame.circle({
@@ -541,7 +544,7 @@ const cover: Blueprint = {
   id: 'cover',
   build: (options) => {
     const { document, frame, palette, content, type } = start(options);
-    const blockX = options.flip ? 0 : 0.6;
+    const blockX = 0.6;
     frame.rect({ x: blockX, y: 0.62, w: 0.4, h: 0.38, fill: palette.accent });
     frame.circle({
       x: blockX + 0.2,
@@ -861,7 +864,7 @@ const banner: Blueprint = {
   id: 'banner',
   build: (options) => {
     const { document, frame, palette, content, type } = start(options);
-    frame.rect({ x: options.flip ? 0.98 : 0, y: 0, w: 0.02, h: 1, fill: palette.accent });
+    frame.rect({ x: 0, y: 0, w: 0.02, h: 1, fill: palette.accent });
     frame.circle({
       x: 0.76,
       y: 0.16,

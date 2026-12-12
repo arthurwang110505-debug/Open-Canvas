@@ -630,3 +630,55 @@ estimate false positives that the real-font review had already cleared.
   duplicate check. Every fix above was re-rendered with the real-font pipeline and
   reviewed visually: all previously clipped labels, both posters and all sale numerals
   read correctly.
+
+## Fifteenth sprint — template variety and a bigger type library (2026-12-11)
+
+Two requests: "some of the templates look almost the same" and "I want more fonts in this
+studio".
+
+### Near-duplicate templates
+
+A colour-aware hash scan of all 220 renders (12×12 RGB, mean absolute difference) grouped
+the catalogue into near-identical clusters. The cause was structural: collections cross
+palette × type pairing × copy, but never composition — "anton vs bebas in the same
+colourway" was literally the same picture twice, and type-only pairs like Archivo/Roboto or
+Grotesk/Figtree were indistinguishable at thumbnail size.
+
+- **`Frame` gained a flip axis.** Every horizontal placement (text boxes and alignment,
+  rects, circles, icons, rules, polygons) mirrors left-to-right when the frame is built with
+  `flip`, so one blueprint yields two compositions. The three blueprints that hand-rolled
+  `options.flip` (split, cover, banner) now rely on the single implementation.
+- **The generator assigns flip by parity** of (content, palette, type) indices: any two
+  instances that differ in exactly one axis always land on opposite compositions, so a
+  single-axis pair can never render as the same picture. Eleven hand-made instances inside
+  clusters (design-week, open-studio, year-in-review, growth-report, less-better, …) were
+  given explicit flips.
+- **Verified by re-render**: quote marks jump corners, agenda numbers and rows switch sides,
+  sale circles swap flanks, stats titles alternate edges. The remaining hash-proximity is
+  genre similarity among pale minimal designs, not duplicated composition — every
+  single-axis pair now differs in layout.
+
+### More fonts
+
+Sixteen new OFL families, all self-hosted through `@fontsource` like the rest:
+
+- **Sans**: Plus Jakarta Sans, Raleway, Libre Franklin, Epilogue, Barlow.
+- **Serif**: Source Serif 4, Newsreader, Bodoni Moda, Literata.
+- **Display** (new picker group): Archivo Black, Alfa Slab One, Unbounded, Syne.
+- **Mono** (new picker group): JetBrains Mono, Space Mono.
+- **Handwriting**: Permanent Marker.
+
+The library is **49 families** across five picker groups (the `FontCategory` union and
+`FONT_CATEGORIES` gained `Display` and `Mono`; every consumer — properties panel,
+contextual toolbar, brand panel, export embedding — reads the registry, so no other code
+changed). Two font pairings were added to the Text panel (**Technical**: JetBrains Mono +
+Plus Jakarta Sans; **Runway**: Bodoni Moda + Raleway), `docs/fonts.md` now carries the full
+49-row table generated from the registry, and `fonts/catalog.test.ts` guards uniqueness,
+group coverage, real woff2 faces and sane weight lists.
+
+### Verification
+
+- Full workspace typecheck, ESLint (zero warnings), Prettier and production build pass.
+- Vitest: **960 tests in 95 files** pass (was 957/94), including the new font-catalogue
+  tests. The template suite (bounds, contrast, overlap, wrap, determinism, no exact
+  duplicates) passes with the flip axis active.

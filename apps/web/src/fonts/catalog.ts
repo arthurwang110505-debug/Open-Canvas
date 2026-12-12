@@ -47,6 +47,26 @@ import soraNormal from '@fontsource-variable/sora/files/sora-latin-wght-normal.w
 import spaceGroteskNormal from '@fontsource-variable/space-grotesk/files/space-grotesk-latin-wght-normal.woff2?url';
 import workSansItalic from '@fontsource-variable/work-sans/files/work-sans-latin-wght-italic.woff2?url';
 import workSansNormal from '@fontsource-variable/work-sans/files/work-sans-latin-wght-normal.woff2?url';
+import bodoniModaItalic from '@fontsource-variable/bodoni-moda/files/bodoni-moda-latin-wght-italic.woff2?url';
+import bodoniModaNormal from '@fontsource-variable/bodoni-moda/files/bodoni-moda-latin-wght-normal.woff2?url';
+import epilogueItalic from '@fontsource-variable/epilogue/files/epilogue-latin-wght-italic.woff2?url';
+import epilogueNormal from '@fontsource-variable/epilogue/files/epilogue-latin-wght-normal.woff2?url';
+import jetbrainsMonoItalic from '@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-italic.woff2?url';
+import jetbrainsMonoNormal from '@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2?url';
+import libreFranklinItalic from '@fontsource-variable/libre-franklin/files/libre-franklin-latin-wght-italic.woff2?url';
+import libreFranklinNormal from '@fontsource-variable/libre-franklin/files/libre-franklin-latin-wght-normal.woff2?url';
+import literataItalic from '@fontsource-variable/literata/files/literata-latin-wght-italic.woff2?url';
+import literataNormal from '@fontsource-variable/literata/files/literata-latin-wght-normal.woff2?url';
+import newsreaderItalic from '@fontsource-variable/newsreader/files/newsreader-latin-wght-italic.woff2?url';
+import newsreaderNormal from '@fontsource-variable/newsreader/files/newsreader-latin-wght-normal.woff2?url';
+import plusJakartaItalic from '@fontsource-variable/plus-jakarta-sans/files/plus-jakarta-sans-latin-wght-italic.woff2?url';
+import plusJakartaNormal from '@fontsource-variable/plus-jakarta-sans/files/plus-jakarta-sans-latin-wght-normal.woff2?url';
+import ralewayItalic from '@fontsource-variable/raleway/files/raleway-latin-wght-italic.woff2?url';
+import ralewayNormal from '@fontsource-variable/raleway/files/raleway-latin-wght-normal.woff2?url';
+import sourceSerifItalic from '@fontsource-variable/source-serif-4/files/source-serif-4-latin-wght-italic.woff2?url';
+import sourceSerifNormal from '@fontsource-variable/source-serif-4/files/source-serif-4-latin-wght-normal.woff2?url';
+import syneNormal from '@fontsource-variable/syne/files/syne-latin-wght-normal.woff2?url';
+import unboundedNormal from '@fontsource-variable/unbounded/files/unbounded-latin-wght-normal.woff2?url';
 import antonNormal from '@fontsource/anton/files/anton-latin-400-normal.woff2?url';
 import bebasNeueNormal from '@fontsource/bebas-neue/files/bebas-neue-latin-400-normal.woff2?url';
 import dancingScript400 from '@fontsource/dancing-script/files/dancing-script-latin-400-normal.woff2?url';
@@ -73,8 +93,19 @@ import poppins500Normal from '@fontsource/poppins/files/poppins-latin-500-normal
 import poppins600Normal from '@fontsource/poppins/files/poppins-latin-600-normal.woff2?url';
 import poppins700Normal from '@fontsource/poppins/files/poppins-latin-700-normal.woff2?url';
 import poppins800Normal from '@fontsource/poppins/files/poppins-latin-800-normal.woff2?url';
+import alfaSlabOneNormal from '@fontsource/alfa-slab-one/files/alfa-slab-one-latin-400-normal.woff2?url';
+import archivoBlackNormal from '@fontsource/archivo-black/files/archivo-black-latin-400-normal.woff2?url';
+import barlow400Normal from '@fontsource/barlow/files/barlow-latin-400-normal.woff2?url';
+import barlow500Normal from '@fontsource/barlow/files/barlow-latin-500-normal.woff2?url';
+import barlow600Normal from '@fontsource/barlow/files/barlow-latin-600-normal.woff2?url';
+import barlow700Normal from '@fontsource/barlow/files/barlow-latin-700-normal.woff2?url';
+import permanentMarkerNormal from '@fontsource/permanent-marker/files/permanent-marker-latin-400-normal.woff2?url';
+import spaceMono400Italic from '@fontsource/space-mono/files/space-mono-latin-400-italic.woff2?url';
+import spaceMono400Normal from '@fontsource/space-mono/files/space-mono-latin-400-normal.woff2?url';
+import spaceMono700Italic from '@fontsource/space-mono/files/space-mono-latin-700-italic.woff2?url';
+import spaceMono700Normal from '@fontsource/space-mono/files/space-mono-latin-700-normal.woff2?url';
 
-export type FontCategory = 'Sans serif' | 'Serif' | 'Handwriting';
+export type FontCategory = 'Sans serif' | 'Serif' | 'Display' | 'Mono' | 'Handwriting';
 
 export interface BundledFontFace {
   /** CSS weight descriptor for the file: a single weight, or a range for a variable font. */
@@ -352,11 +383,112 @@ export const FONT_FAMILIES: readonly BundledFontFamily[] = [
     { weight: 600, normal: dancingScript600 },
     { weight: 700, normal: dancingScript700 },
   ]),
+  staticFont('Permanent Marker', 'Handwriting', [{ weight: 400, normal: permanentMarkerNormal }]),
+
+  // --- Display: faces that carry a poster on their own ---
+  staticFont('Archivo Black', 'Display', [{ weight: 400, normal: archivoBlackNormal }]),
+  staticFont('Alfa Slab One', 'Display', [{ weight: 400, normal: alfaSlabOneNormal }]),
+  variableFont({
+    family: 'Unbounded',
+    category: 'Display',
+    min: 200,
+    max: 900,
+    normal: unboundedNormal,
+  }),
+  variableFont({ family: 'Syne', category: 'Display', min: 400, max: 800, normal: syneNormal }),
+
+  // --- Mono: code, data, and technical labels ---
+  variableFont({
+    family: 'JetBrains Mono',
+    category: 'Mono',
+    min: 100,
+    max: 800,
+    normal: jetbrainsMonoNormal,
+    italic: jetbrainsMonoItalic,
+  }),
+  staticFont('Space Mono', 'Mono', [
+    { weight: 400, normal: spaceMono400Normal, italic: spaceMono400Italic },
+    { weight: 700, normal: spaceMono700Normal, italic: spaceMono700Italic },
+  ]),
+
+  // --- Sans additions ---
+  variableFont({
+    family: 'Plus Jakarta Sans',
+    category: 'Sans serif',
+    min: 200,
+    max: 800,
+    normal: plusJakartaNormal,
+    italic: plusJakartaItalic,
+  }),
+  variableFont({
+    family: 'Raleway',
+    category: 'Sans serif',
+    min: 100,
+    max: 900,
+    normal: ralewayNormal,
+    italic: ralewayItalic,
+  }),
+  variableFont({
+    family: 'Libre Franklin',
+    category: 'Sans serif',
+    min: 100,
+    max: 900,
+    normal: libreFranklinNormal,
+    italic: libreFranklinItalic,
+  }),
+  variableFont({
+    family: 'Epilogue',
+    category: 'Sans serif',
+    min: 100,
+    max: 900,
+    normal: epilogueNormal,
+    italic: epilogueItalic,
+  }),
+  staticFont('Barlow', 'Sans serif', [
+    { weight: 400, normal: barlow400Normal },
+    { weight: 500, normal: barlow500Normal },
+    { weight: 600, normal: barlow600Normal },
+    { weight: 700, normal: barlow700Normal },
+  ]),
+
+  // --- Serif additions ---
+  variableFont({
+    family: 'Source Serif 4',
+    category: 'Serif',
+    min: 200,
+    max: 900,
+    normal: sourceSerifNormal,
+    italic: sourceSerifItalic,
+  }),
+  variableFont({
+    family: 'Newsreader',
+    category: 'Serif',
+    min: 200,
+    max: 800,
+    normal: newsreaderNormal,
+    italic: newsreaderItalic,
+  }),
+  variableFont({
+    family: 'Bodoni Moda',
+    category: 'Serif',
+    min: 400,
+    max: 900,
+    normal: bodoniModaNormal,
+    italic: bodoniModaItalic,
+  }),
+  variableFont({
+    family: 'Literata',
+    category: 'Serif',
+    min: 200,
+    max: 900,
+    normal: literataNormal,
+    italic: literataItalic,
+  }),
 ];
 
 /** Families in picker order, grouped for `<optgroup>`. */
 export const FONT_CATEGORIES: readonly { label: FontCategory; families: BundledFontFamily[] }[] = (
-  ['Sans serif', 'Serif', 'Handwriting'] as const
+  ['Sans serif', 'Serif', 'Display', 'Mono', 'Handwriting'] as const
 ).map((label) => ({
   label,
   families: FONT_FAMILIES.filter((font) => font.category === label),
