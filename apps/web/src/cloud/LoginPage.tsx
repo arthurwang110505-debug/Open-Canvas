@@ -3,7 +3,8 @@ import { ArrowLeft, LogOut, Trash2 } from 'lucide-react';
 
 import type { Result } from '@opencanvas/document';
 import { navigate } from '../router';
-import { AuthForm, CLOUD_SYNC_NOTE, FirebaseConfigForm } from './AuthForm';
+import { AuthForm, FirebaseConfigForm } from './AuthForm';
+import { cloudSyncNote } from './ownerConfig';
 import { useCloudConnection } from './useCloudConnection';
 import type { CloudError, CloudServices, FirebaseConfig } from './types';
 
@@ -36,7 +37,7 @@ export function LoginPage({ createServices }: LoginPageProps) {
           <h1 className="text-xl font-semibold tracking-tight">
             {cloud.phase === 'signed-in' ? 'Your account' : 'Sign in to OpenCanvas'}
           </h1>
-          <p className="text-sm text-muted-foreground">{CLOUD_SYNC_NOTE}</p>
+          <p className="text-sm text-muted-foreground">{cloudSyncNote(cloud.configSource)}</p>
         </header>
 
         {cloud.error ? (
@@ -81,6 +82,13 @@ export function LoginPage({ createServices }: LoginPageProps) {
             >
               <LogOut className="size-4" />
               Sign out
+            </Button>
+            <Button
+              variant="ghost"
+              className="w-full"
+              onClick={() => navigate({ name: 'account' })}
+            >
+              Account dashboard
             </Button>
           </div>
         ) : null}

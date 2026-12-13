@@ -8,6 +8,7 @@ import {
   validateFirebaseConfig,
 } from './firebaseConfig';
 import { createFirebaseCloudServices } from './firebaseCloud';
+import { ownerFirebaseConfig, type ConfigSource } from './ownerConfig';
 import {
   describeCloudError,
   type CloudAuth,
@@ -31,6 +32,8 @@ export interface CloudConnection {
   error: string | null;
   account: string | null;
   savedConfig: FirebaseConfig | null;
+  /** Where the active config came from: the deployment's env, a pasted one, or none yet. */
+  configSource: ConfigSource;
   services: CloudServices | null;
   /** Parses, validates and saves the pasted config, then connects. Returns false when invalid. */
   connectFromText: (text: string) => boolean;
@@ -44,21 +47,31 @@ export interface CloudConnection {
 export function useCloudConnection(
   createServices?: (config: FirebaseConfig) => Promise<Result<CloudServices, CloudError>>,
 ): CloudConnection {
+  /** The deployment's own config wins; the pasted one is the dev/self-host fallback. */
+  const resolveStartupConfig = (): { config: FirebaseConfig; source: ConfigSource } | null => {
+    const owner = ownerFirebaseConfig();
+    if (owner) return { config: owner, source: 'owner' };
+    const pasted = loadFirebaseConfig();
+    return pasted ? { config: pasted, source: 'pasted' } : null;
+  };
+
   const [phase, setPhase] = useState<CloudPhase>(() =>
-    loadFirebaseConfig() ? 'starting' : 'config',
+    resolveStartupConfig() ? 'starting' : 'config',
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [account, setAccount] = useState<string | null>(null);
   const [savedConfig, setSavedConfig] = useState<FirebaseConfig | null>(null);
+  const [configSource, setConfigSource] = useState<ConfigSource>(null);
   const [services, setServices] = useState<CloudServices | null>(null);
   const loadServices = createServices ?? createFirebaseCloudServices;
 
   const connect = useCallback(
-    async (config: FirebaseConfig) => {
+    async (config: FirebaseConfig, source: ConfigSource) => {
       setBusy(true);
       setError(null);
       setSavedConfig(config);
+      setConfigSource(source);
       const result = await loadServices(config);
       setBusy(false);
       if (!result.ok) {
@@ -74,10 +87,10 @@ export function useCloudConnection(
   );
 
   useEffect(() => {
-    const saved = loadFirebaseConfig();
-    if (saved) {
+    const startup = resolveStartupConfig();
+    if (startup) {
       // Deferred one tick so connection state updates land outside the effect body.
-      void Promise.resolve().then(() => connect(saved));
+      void Promise.resolve().then(() => connect(startup.config, startup.source));
     }
   }, [connect]);
 
@@ -111,7 +124,7 @@ export function useCloudConnection(
         return false;
       }
       saveFirebaseConfig(validated.value);
-      void connect(validated.value);
+      void connect(validated.value, 'pasted');
       return true;
     },
     [connect],
@@ -128,6 +141,14 @@ export function useCloudConnection(
     setServices(null);
     setSavedConfig(null);
     setError(null);
+    const owner = ownerFirebaseConfig();
+    if (owner) {
+      // A deployment-supplied config cannot be forgotten; fall back to it.
+      setPhase('starting');
+      void connect(owner, 'owner');
+      return;
+    }
+    setConfigSource(null);
     setPhase('config');
   };
 
@@ -137,6 +158,7 @@ export function useCloudConnection(
     error,
     account,
     savedConfig,
+    configSource,
     services,
     connectFromText,
     signIn: (email, password) => void runAuth((auth) => auth.signIn(email, password)),

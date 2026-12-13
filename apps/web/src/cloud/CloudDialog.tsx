@@ -4,7 +4,9 @@ import { useRef, useState } from 'react';
 
 import type { ProjectStore } from '@opencanvas/storage';
 import type { Result } from '@opencanvas/document';
-import { AuthForm, CLOUD_SYNC_NOTE, FirebaseConfigForm } from './AuthForm';
+import { AuthForm, FirebaseConfigForm } from './AuthForm';
+import { cloudSyncNote } from './ownerConfig';
+import { navigate } from '../router';
 import {
   createLocalStorageSyncStateStore,
   syncProjectStores,
@@ -70,7 +72,7 @@ export function CloudDialog({ local, onClose, onSynced, createServices }: CloudD
             Cloud sync with Firebase
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            {CLOUD_SYNC_NOTE} Starred flags, folders and trash stay on this device.
+            {cloudSyncNote(cloud.configSource)} Starred flags, folders and trash stay on this device.
           </p>
         </div>
       </header>
@@ -110,6 +112,15 @@ export function CloudDialog({ local, onClose, onSynced, createServices }: CloudD
               <Button variant="outline" onClick={cloud.signOut} disabled={busy}>
                 <LogOut className="size-4" />
                 Sign out
+              </Button>
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  onClose();
+                  navigate({ name: 'account' });
+                }}
+              >
+                Account dashboard
               </Button>
             </div>
             {report ? (

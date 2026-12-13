@@ -1,10 +1,6 @@
 import { Button, Input } from '@opencanvas/ui';
 import { useState, type FormEvent } from 'react';
 
-/** The scope statement every auth surface shows — keep it identical everywhere. */
-export const CLOUD_SYNC_NOTE =
-  'Signing in connects this browser to your Firebase project for cloud sync. Your designs stay on this device until you sync.';
-
 interface FirebaseConfigFormProps {
   busy: boolean;
   /** Runs JSON parse + validation + persistence; returns false with an error already set. */
