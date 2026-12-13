@@ -1,14 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import type { Result } from '@opencanvas/document';
-import {
-  clearFirebaseConfig,
-  loadFirebaseConfig,
-  saveFirebaseConfig,
-  validateFirebaseConfig,
-} from './firebaseConfig';
 import { createFirebaseCloudServices } from './firebaseCloud';
-import { ownerFirebaseConfig, type ConfigSource } from './ownerConfig';
+import { ownerFirebaseConfig } from './ownerConfig';
 import {
   describeCloudError,
   type CloudAuth,
@@ -18,60 +12,44 @@ import {
   type FirebaseConfig,
 } from './types';
 
-export type CloudPhase = 'starting' | 'config' | 'signed-out' | 'signed-in';
+export type CloudPhase = 'starting' | 'unconfigured' | 'signed-out' | 'signed-in';
 
 /**
- * One place for the config → connect → sign-in state machine, shared by the login page and
- * the cloud sync dialog so both surfaces behave identically. Auth state lives here (not in the
- * app shell) because services are only created on demand: the local-first bundle never pulls
- * in Firebase until the user opens one of these surfaces with a saved config.
+ * One place for the connect → sign-in state machine, shared by every auth surface so they
+ * behave identically. The Firebase config comes exclusively from the deployment's
+ * `VITE_FIREBASE_*` environment variables — end users never configure anything. When the
+ * deployment has no cloud, surfaces show an honest "not configured" state instead.
+ * Auth state lives here (not in the app shell) because services are only created on demand:
+ * the local-first bundle never pulls in Firebase until one of these surfaces opens.
  */
 export interface CloudConnection {
   phase: CloudPhase;
   busy: boolean;
   error: string | null;
   account: string | null;
-  savedConfig: FirebaseConfig | null;
-  /** Where the active config came from: the deployment's env, a pasted one, or none yet. */
-  configSource: ConfigSource;
   services: CloudServices | null;
-  /** Parses, validates and saves the pasted config, then connects. Returns false when invalid. */
-  connectFromText: (text: string) => boolean;
   signIn: (email: string, password: string) => void;
   signUp: (email: string, password: string) => void;
   signInWithGoogle: () => void;
   signOut: () => void;
-  forgetConfig: () => void;
 }
 
 export function useCloudConnection(
   createServices?: (config: FirebaseConfig) => Promise<Result<CloudServices, CloudError>>,
 ): CloudConnection {
-  /** The deployment's own config wins; the pasted one is the dev/self-host fallback. */
-  const resolveStartupConfig = (): { config: FirebaseConfig; source: ConfigSource } | null => {
-    const owner = ownerFirebaseConfig();
-    if (owner) return { config: owner, source: 'owner' };
-    const pasted = loadFirebaseConfig();
-    return pasted ? { config: pasted, source: 'pasted' } : null;
-  };
+  const ownerConfig = ownerFirebaseConfig();
 
-  const [phase, setPhase] = useState<CloudPhase>(() =>
-    resolveStartupConfig() ? 'starting' : 'config',
-  );
+  const [phase, setPhase] = useState<CloudPhase>(() => (ownerConfig ? 'starting' : 'unconfigured'));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [account, setAccount] = useState<string | null>(null);
-  const [savedConfig, setSavedConfig] = useState<FirebaseConfig | null>(null);
-  const [configSource, setConfigSource] = useState<ConfigSource>(null);
   const [services, setServices] = useState<CloudServices | null>(null);
   const loadServices = createServices ?? createFirebaseCloudServices;
 
   const connect = useCallback(
-    async (config: FirebaseConfig, source: ConfigSource) => {
+    async (config: FirebaseConfig) => {
       setBusy(true);
       setError(null);
-      setSavedConfig(config);
-      setConfigSource(source);
       const result = await loadServices(config);
       setBusy(false);
       if (!result.ok) {
@@ -87,11 +65,11 @@ export function useCloudConnection(
   );
 
   useEffect(() => {
-    const startup = resolveStartupConfig();
-    if (startup) {
+    if (ownerConfig) {
       // Deferred one tick so connection state updates land outside the effect body.
-      void Promise.resolve().then(() => connect(startup.config, startup.source));
+      void Promise.resolve().then(() => connect(ownerConfig));
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- env config is stable per build
   }, [connect]);
 
   const runAuth = async (
@@ -109,26 +87,6 @@ export function useCloudConnection(
     setAccount(result.value.email ?? null);
     setPhase('signed-in');
   };
-  const connectFromText = useCallback(
-    (text: string): boolean => {
-      let parsed: unknown;
-      try {
-        parsed = JSON.parse(text);
-      } catch {
-        setError('That is not valid JSON. Paste the config object from the Firebase console.');
-        return false;
-      }
-      const validated = validateFirebaseConfig(parsed);
-      if (!validated.ok) {
-        setError(validated.error);
-        return false;
-      }
-      saveFirebaseConfig(validated.value);
-      void connect(validated.value, 'pasted');
-      return true;
-    },
-    [connect],
-  );
 
   const doSignOut = async () => {
     await services?.auth.signOut();
@@ -136,35 +94,15 @@ export function useCloudConnection(
     setPhase('signed-out');
   };
 
-  const forgetConfig = () => {
-    clearFirebaseConfig();
-    setServices(null);
-    setSavedConfig(null);
-    setError(null);
-    const owner = ownerFirebaseConfig();
-    if (owner) {
-      // A deployment-supplied config cannot be forgotten; fall back to it.
-      setPhase('starting');
-      void connect(owner, 'owner');
-      return;
-    }
-    setConfigSource(null);
-    setPhase('config');
-  };
-
   return {
     phase,
     busy,
     error,
     account,
-    savedConfig,
-    configSource,
     services,
-    connectFromText,
     signIn: (email, password) => void runAuth((auth) => auth.signIn(email, password)),
     signUp: (email, password) => void runAuth((auth) => auth.signUp(email, password)),
     signInWithGoogle: () => void runAuth((auth) => auth.signInWithGoogle()),
     signOut: () => void doSignOut(),
-    forgetConfig,
   };
 }

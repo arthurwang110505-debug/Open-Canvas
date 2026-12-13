@@ -34,12 +34,3 @@ export function ownerFirebaseConfig(
   if (Object.values(config).some((value) => value === null)) return null;
   return config as FirebaseConfig;
 }
-
-/** Where the active Firebase config came from — affects copy and the "forget" action. */
-export type ConfigSource = 'owner' | 'pasted' | null;
-
-export function cloudSyncNote(source: ConfigSource): string {
-  return source === 'owner'
-    ? 'Signing in connects this browser to OpenCanvas cloud sync. Your designs stay on this device until you sync.'
-    : 'Signing in connects this browser to your Firebase project for cloud sync. Your designs stay on this device until you sync.';
-}

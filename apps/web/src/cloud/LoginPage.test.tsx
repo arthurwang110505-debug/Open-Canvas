@@ -1,19 +1,26 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Result } from '@opencanvas/document';
 import { createMemoryProjectStore } from '@opencanvas/storage';
 import { LoginPage } from './LoginPage';
-import { cloudError, type CloudAuth, type CloudError, type CloudServices, type CloudUser, type FirebaseConfig } from './types';
+import {
+  cloudError,
+  type CloudAuth,
+  type CloudError,
+  type CloudServices,
+  type CloudUser,
+  type FirebaseConfig,
+} from './types';
 
-const VALID_CONFIG = {
-  apiKey: 'AIza-test',
-  authDomain: 'demo.firebaseapp.com',
-  projectId: 'demo',
-  storageBucket: 'demo.appspot.com',
-  messagingSenderId: '123',
-  appId: '1:123:web:abc',
+const OWNER_ENV = {
+  VITE_FIREBASE_API_KEY: 'AIza-test',
+  VITE_FIREBASE_AUTH_DOMAIN: 'demo.firebaseapp.com',
+  VITE_FIREBASE_PROJECT_ID: 'demo',
+  VITE_FIREBASE_STORAGE_BUCKET: 'demo.appspot.com',
+  VITE_FIREBASE_MESSAGING_SENDER_ID: '123',
+  VITE_FIREBASE_APP_ID: '1:123:web:abc',
 };
 
 function ok<T>(value: T): Result<T, CloudError> {
@@ -76,10 +83,15 @@ describe('LoginPage', () => {
     window.location.hash = '';
   });
 
-  it('signs in with Google from the auth step', async () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    window.location.hash = '';
+  });
+
+  it('signs in with Google and lands on the account dashboard', async () => {
     const user = userEvent.setup();
+    for (const [key, value] of Object.entries(OWNER_ENV)) vi.stubEnv(key, value);
     const cloud = fakeCloud(null);
-    localStorage.setItem('opencanvas.firebase-config', JSON.stringify(VALID_CONFIG));
     renderLogin(ok(cloud.services));
 
     await waitFor(() => {
@@ -88,15 +100,14 @@ describe('LoginPage', () => {
     await user.click(screen.getByRole('button', { name: /Continue with Google/ }));
 
     await waitFor(() => {
-      expect(screen.getByText('google@example.com')).toBeTruthy();
-      expect(screen.getByRole('button', { name: /Continue to OpenCanvas/ })).toBeTruthy();
+      expect(window.location.hash).toBe('#/account');
     });
   });
 
-  it('signs in with email and can sign out again', async () => {
+  it('signs in with email and lands on the account dashboard', async () => {
     const user = userEvent.setup();
+    for (const [key, value] of Object.entries(OWNER_ENV)) vi.stubEnv(key, value);
     const cloud = fakeCloud(null);
-    localStorage.setItem('opencanvas.firebase-config', JSON.stringify(VALID_CONFIG));
     renderLogin(ok(cloud.services));
 
     await waitFor(() => {
@@ -107,20 +118,14 @@ describe('LoginPage', () => {
     await user.click(screen.getByRole('button', { name: 'Sign in' }));
 
     await waitFor(() => {
-      expect(screen.getByText('me@example.com')).toBeTruthy();
-    });
-
-    await user.click(screen.getByRole('button', { name: /Sign out/ }));
-    await waitFor(() => {
-      expect(screen.queryByText('me@example.com')).toBeNull();
-      expect(screen.getByRole('button', { name: /Continue with Google/ })).toBeTruthy();
+      expect(window.location.hash).toBe('#/account');
     });
   });
 
-  it('shows sign-in failures instead of failing silently', async () => {
+  it('shows sign-in failures instead of navigating', async () => {
     const user = userEvent.setup();
+    for (const [key, value] of Object.entries(OWNER_ENV)) vi.stubEnv(key, value);
     const cloud = fakeCloud(null);
-    localStorage.setItem('opencanvas.firebase-config', JSON.stringify(VALID_CONFIG));
     renderLogin(ok(cloud.services));
 
     await waitFor(() => {
@@ -133,44 +138,30 @@ describe('LoginPage', () => {
     await waitFor(() => {
       expect(screen.getByRole('alert').textContent).toContain('That did not work.');
     });
+    expect(window.location.hash).not.toBe('#/account');
   });
 
-  it('asks for the Firebase config first when none is saved', async () => {
-    const user = userEvent.setup();
-    const cloud = fakeCloud(null);
-    renderLogin(ok(cloud.services));
+  it('shows an honest unconfigured state when the deployment has no cloud', () => {
+    renderLogin(ok(fakeCloud(null).services));
 
-    expect(screen.getByLabelText(/Firebase web app config/i)).toBeTruthy();
-    fireEvent.change(screen.getByLabelText(/Firebase web app config/i), {
-      target: { value: JSON.stringify(VALID_CONFIG) },
-    });
-    await user.click(screen.getByRole('button', { name: 'Connect' }));
-
-    await waitFor(() => {
-      expect(screen.getByRole('button', { name: /Continue with Google/ })).toBeTruthy();
-    });
-    expect(localStorage.getItem('opencanvas.firebase-config')).toContain('demo');
+    expect(screen.getByText('Cloud sync is not available yet')).toBeTruthy();
+    // No config paste step and no auth form: nothing for the user to set up.
+    expect(screen.queryByLabelText(/Firebase web app config/i)).toBeNull();
+    expect(screen.queryByRole('button', { name: /Continue with Google/ })).toBeNull();
   });
 
-  it('surfaces service startup failures and can forget the config', async () => {
-    const user = userEvent.setup();
-    localStorage.setItem('opencanvas.firebase-config', JSON.stringify(VALID_CONFIG));
+  it('surfaces service startup failures', async () => {
+    for (const [key, value] of Object.entries(OWNER_ENV)) vi.stubEnv(key, value);
     renderLogin(err(cloudError('network', 'Firebase could not start: nope')));
 
     await waitFor(() => {
       expect(screen.getByRole('alert').textContent).toContain('Firebase could not start');
     });
-
-    await user.click(screen.getByRole('button', { name: /Forget config/ }));
-    expect(localStorage.getItem('opencanvas.firebase-config')).toBeNull();
-    await waitFor(() => {
-      expect(screen.getByLabelText(/Firebase web app config/i)).toBeTruthy();
-    });
   });
 
   it('offers a way back to the designs', () => {
-    const cloud = fakeCloud(null);
-    renderLogin(ok(cloud.services));
+    for (const [key, value] of Object.entries(OWNER_ENV)) vi.stubEnv(key, value);
+    renderLogin(ok(fakeCloud(null).services));
     expect(screen.getByRole('button', { name: /Back to your designs/ })).toBeTruthy();
   });
 });

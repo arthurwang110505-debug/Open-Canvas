@@ -7,7 +7,6 @@ import {
   LogOut,
   RefreshCw,
   Sparkles,
-  Trash2,
   UserRound,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
@@ -17,8 +16,7 @@ import type { Result } from '@opencanvas/document';
 import { navigate } from '../router';
 import { formatTimestamp } from '../projects/format';
 import { useProjects } from '../projects/useProjects';
-import { AuthForm, FirebaseConfigForm } from './AuthForm';
-import { cloudSyncNote } from './ownerConfig';
+import { AuthForm, CLOUD_SYNC_NOTE } from './AuthForm';
 import {
   createLocalStorageSyncStateStore,
   syncProjectStores,
@@ -132,7 +130,7 @@ export function AccountDashboard({ createServices, local }: AccountDashboardProp
               <h1 className="text-lg font-semibold tracking-tight">Your account</h1>
               <p className="text-xs text-muted-foreground">
                 {cloud.phase === 'signed-in'
-                  ? cloudSyncNote(cloud.configSource)
+                  ? CLOUD_SYNC_NOTE
                   : 'Sign in to turn on cloud sync for your designs.'}
               </p>
             </div>
@@ -158,23 +156,24 @@ export function AccountDashboard({ createServices, local }: AccountDashboardProp
           <p className="text-sm text-muted-foreground">Connecting…</p>
         ) : null}
 
-        {cloud.phase === 'config' ? (
+        {cloud.phase === 'unconfigured' ? (
           <section className="rounded-2xl border border-border bg-panel p-6 shadow-card">
-            <h2 className="text-base font-semibold tracking-tight">Connect a Firebase project</h2>
+            <h2 className="text-base font-semibold tracking-tight">Cloud sync is not available yet</h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              No cloud is configured for this deployment yet. Paste a Firebase web app config to
-              enable sign-in and sync.
+              This deployment has not connected a cloud. You can design, export and present
+              without signing in.
             </p>
-            <div className="mt-4">
-              <FirebaseConfigForm busy={busy} connectFromText={cloud.connectFromText} />
-            </div>
+            <p className="mt-3 text-xs text-muted-foreground">
+              Operator: set the <code className="font-mono">VITE_FIREBASE_*</code> variables to
+              enable sign-in and sync. See <code className="font-mono">docs/firebase-setup.md</code>.
+            </p>
           </section>
         ) : null}
 
         {cloud.phase === 'signed-out' ? (
           <section className="rounded-2xl border border-border bg-panel p-6 shadow-card">
             <h2 className="text-base font-semibold tracking-tight">Sign in</h2>
-            <p className="mt-1 text-sm text-muted-foreground">{cloudSyncNote(cloud.configSource)}</p>
+            <p className="mt-1 text-sm text-muted-foreground">{CLOUD_SYNC_NOTE}</p>
             <div className="mt-4">
               <AuthForm
                 busy={busy}
@@ -197,9 +196,7 @@ export function AccountDashboard({ createServices, local }: AccountDashboardProp
                 <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
                   <span className="inline-flex items-center gap-1 rounded-full border border-border px-2 py-0.5">
                     <Cloud className="size-3" aria-hidden="true" />
-                    {cloud.configSource === 'owner'
-                      ? 'OpenCanvas cloud sync'
-                      : `Firebase · ${cloud.savedConfig?.projectId ?? 'connected'}`}
+                    OpenCanvas cloud sync
                   </span>
                   <span className="inline-flex items-center gap-1 rounded-full border border-border px-2 py-0.5">
                     <Check className="size-3 text-success" aria-hidden="true" />
@@ -260,12 +257,6 @@ export function AccountDashboard({ createServices, local }: AccountDashboardProp
                 <LogOut className="size-4" />
                 Sign out
               </Button>
-              {cloud.configSource === 'pasted' ? (
-                <Button variant="ghost" onClick={cloud.forgetConfig} disabled={busy}>
-                  <Trash2 className="size-4" />
-                  Forget this Firebase config
-                </Button>
-              ) : null}
             </section>
           </>
         ) : null}

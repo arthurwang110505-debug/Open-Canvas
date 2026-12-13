@@ -1,20 +1,26 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { createMemoryProjectStore } from '@opencanvas/storage';
+import { createMemoryProjectStore, type ProjectStore } from '@opencanvas/storage';
 import type { Result } from '@opencanvas/document';
 import { CloudDialog } from './CloudDialog';
-import type { CloudError, CloudServices, CloudUser, FirebaseConfig } from './types';
-import { cloudError, type CloudAuth } from './types';
+import {
+  cloudError,
+  type CloudAuth,
+  type CloudError,
+  type CloudServices,
+  type CloudUser,
+  type FirebaseConfig,
+} from './types';
 
-const VALID_CONFIG = {
-  apiKey: 'AIza-test',
-  authDomain: 'demo.firebaseapp.com',
-  projectId: 'demo',
-  storageBucket: 'demo.appspot.com',
-  messagingSenderId: '123',
-  appId: '1:123:web:abc',
+const OWNER_ENV = {
+  VITE_FIREBASE_API_KEY: 'AIza-test',
+  VITE_FIREBASE_AUTH_DOMAIN: 'demo.firebaseapp.com',
+  VITE_FIREBASE_PROJECT_ID: 'demo',
+  VITE_FIREBASE_STORAGE_BUCKET: 'demo.appspot.com',
+  VITE_FIREBASE_MESSAGING_SENDER_ID: '123',
+  VITE_FIREBASE_APP_ID: '1:123:web:abc',
 };
 
 function ok<T>(value: T): Result<T, CloudError> {
@@ -25,9 +31,10 @@ function err<T>(error: CloudError): Result<T, CloudError> {
   return { ok: false, error };
 }
 
+const listeners = new Set<(user: CloudUser | null) => void>();
+
 function fakeCloud(initialUser: CloudUser | null = null) {
   let user = initialUser;
-  const listeners = new Set<(user: CloudUser | null) => void>();
   const projects = createMemoryProjectStore();
   const auth: CloudAuth = {
     currentUser: () => user,
@@ -65,30 +72,44 @@ function servicesFactory(
   return () => Promise.resolve(result);
 }
 
+function renderDialog(
+  options: {
+    local?: ProjectStore;
+    createServices?: (config: FirebaseConfig) => Promise<Result<CloudServices, CloudError>>;
+    onSynced?: () => void;
+  } = {},
+) {
+  return render(
+    <CloudDialog
+      local={options.local ?? createMemoryProjectStore()}
+      onClose={() => undefined}
+      onSynced={options.onSynced}
+      createServices={
+        options.createServices ??
+        servicesFactory(ok(fakeCloud(null).services))
+      }
+    />,
+  );
+}
+
 describe('CloudDialog', () => {
   beforeEach(() => {
     localStorage.clear();
+    window.location.hash = '';
+    for (const [key, value] of Object.entries(OWNER_ENV)) vi.stubEnv(key, value);
   });
 
-  it('walks config paste → sign-in → signed-in', async () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('signs in with email and reaches the signed-in panel', async () => {
     const user = userEvent.setup();
     const cloud = fakeCloud(null);
-    render(
-      <CloudDialog
-        local={createMemoryProjectStore()}
-        onClose={() => undefined}
-        createServices={servicesFactory(ok(cloud.services))}
-      />,
-    );
+    renderDialog({ createServices: servicesFactory(ok(cloud.services)) });
 
-    // No saved config: the paste form is the entry point.
-    fireEvent.change(screen.getByLabelText(/Firebase web app config/i), {
-      target: { value: JSON.stringify(VALID_CONFIG) },
-    });
-    await user.click(screen.getByRole('button', { name: 'Connect' }));
-
-    // Fake cloud starts signed out → sign-in form.
-    await user.type(screen.getByLabelText('Email'), 'me@example.com');
+    const emailField = await screen.findByLabelText('Email');
+    await user.type(emailField, 'me@example.com');
     await user.type(screen.getByLabelText('Password'), 'secret123');
     await user.click(screen.getByRole('button', { name: 'Sign in' }));
 
@@ -101,20 +122,10 @@ describe('CloudDialog', () => {
   it('reports sign-in failures instead of failing silently', async () => {
     const user = userEvent.setup();
     const cloud = fakeCloud(null);
-    render(
-      <CloudDialog
-        local={createMemoryProjectStore()}
-        onClose={() => undefined}
-        createServices={servicesFactory(ok(cloud.services))}
-      />,
-    );
-    // Connect is disabled while the textarea is empty — paste a config first.
-    fireEvent.change(screen.getByLabelText(/Firebase web app config/i), {
-      target: { value: JSON.stringify(VALID_CONFIG) },
-    });
-    await user.click(screen.getByRole('button', { name: 'Connect' }));
+    renderDialog({ createServices: servicesFactory(ok(cloud.services)) });
 
-    await user.type(screen.getByLabelText('Email'), 'wrong@example.com');
+    const emailField = await screen.findByLabelText('Email');
+    await user.type(emailField, 'wrong@example.com');
     await user.type(screen.getByLabelText('Password'), 'nope');
     await user.click(screen.getByRole('button', { name: 'Sign in' }));
 
@@ -128,8 +139,6 @@ describe('CloudDialog', () => {
     const cloud = fakeCloud({ uid: 'u1', email: 'me@example.com' });
     const local = createMemoryProjectStore();
     const onSynced = vi.fn();
-    // Saved config + already signed-in user → straight to the signed-in panel.
-    localStorage.setItem('opencanvas.firebase-config', JSON.stringify(VALID_CONFIG));
     render(
       <CloudDialog
         local={local}
@@ -144,35 +153,30 @@ describe('CloudDialog', () => {
     });
     await user.click(screen.getByRole('button', { name: /Sync now/ }));
     await waitFor(() => {
-      expect(screen.getAllByRole('status').length).toBeGreaterThan(0);
+      expect(screen.getByRole('status').textContent).toContain('Pushed 0');
     });
     expect(onSynced).toHaveBeenCalled();
 
     await user.click(screen.getByRole('button', { name: /Sign out/ }));
     await waitFor(() => {
-      expect(screen.queryAllByText(/Signed in as/).length).toBe(0);
+      expect(screen.queryByText(/Signed in as/)).toBeNull();
     });
   });
 
-  it('surfaces service startup failures and allows forgetting the config', async () => {
-    const user = userEvent.setup();
-    localStorage.setItem('opencanvas.firebase-config', JSON.stringify(VALID_CONFIG));
-    render(
-      <CloudDialog
-        local={createMemoryProjectStore()}
-        onClose={() => undefined}
-        createServices={servicesFactory(err(cloudError('network', 'Firebase could not start: nope')))}
-      />,
-    );
+  it('surfaces service startup failures', async () => {
+    renderDialog({
+      createServices: servicesFactory(err(cloudError('network', 'Firebase could not start: nope'))),
+    });
 
     await waitFor(() => {
       expect(screen.getByRole('alert').textContent).toContain('Firebase could not start');
     });
+  });
 
-    await user.click(screen.getByRole('button', { name: /Forget this Firebase config/ }));
-    expect(localStorage.getItem('opencanvas.firebase-config')).toBeNull();
-    await waitFor(() => {
-      expect(screen.getByLabelText(/Firebase web app config/i)).toBeTruthy();
-    });
+  it('shows an honest unconfigured state without a deployment cloud', () => {
+    vi.unstubAllEnvs();
+    renderDialog();
+    expect(screen.getByText('Cloud sync is not available yet')).toBeTruthy();
+    expect(screen.queryByLabelText(/Firebase web app config/i)).toBeNull();
   });
 });

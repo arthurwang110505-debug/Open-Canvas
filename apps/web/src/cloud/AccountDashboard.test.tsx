@@ -165,12 +165,13 @@ describe('AccountDashboard', () => {
     });
   });
 
-  it('falls back to the paste flow without an owner config', () => {
-    const cloud = fakeCloud(null, createMemoryProjectStore());
-    renderAccount({ createServices: servicesFactory(ok(cloud.services)) });
+  it('shows an honest unconfigured state without a deployment cloud', () => {
+    renderAccount({ createServices: servicesFactory(ok(fakeCloud(null, createMemoryProjectStore()).services)) });
 
-    expect(screen.getByText(/Connect a Firebase project/)).toBeTruthy();
-    expect(screen.getByLabelText(/Firebase web app config/i)).toBeTruthy();
+    expect(screen.getByText('Cloud sync is not available yet')).toBeTruthy();
+    // Nothing for the user to configure: no paste form, no sign-in form.
+    expect(screen.queryByLabelText(/Firebase web app config/i)).toBeNull();
+    expect(screen.queryByRole('button', { name: /Continue with Google/ })).toBeNull();
   });
 
   it('surfaces startup failures', async () => {

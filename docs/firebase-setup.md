@@ -61,9 +61,10 @@ host's environment settings (e.g. Vercel → Project → Settings → Environmen
 | `VITE_FIREBASE_MESSAGING_SENDER_ID` | `messagingSenderId` |
 | `VITE_FIREBASE_APP_ID` | `appId` |
 
-When these are present, the account page (`#/account`) and the sign-in page skip the config
-step entirely: users sign in with Google or email and design. When they are absent (local
-dev, self-host without a cloud), the app falls back to the *paste-your-own config* flow.
+When these are present, users sign in with Google or email and design — there is no
+configuration step anywhere in the app. When they are absent, the app runs fully local and
+the sign-in/sync surfaces show an honest "cloud not configured" state. The env vars are the
+only way the app accepts a Firebase config; users are never asked for one.
 
 Firebase web configs are **public by design** — they ship in the browser bundle either way.
 Access is guarded by Firebase Auth + the security rules above, not by hiding the config.
@@ -80,8 +81,8 @@ cp apps/web/.env.example apps/web/.env   # then fill in the six values
 pnpm dev
 ```
 
-Without `.env`, use the paste-your-own-config flow in the app instead — same engine, same
-sync behaviour.
+Without `.env` the app runs fully local; the cloud surfaces show as not configured until
+the variables are set.
 
 ## Data model (for reference)
 

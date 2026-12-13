@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { cloudSyncNote, ownerFirebaseConfig } from './ownerConfig';
+import { ownerFirebaseConfig } from './ownerConfig';
 
 const FULL_ENV = {
   VITE_FIREBASE_API_KEY: ' AIza-test ',
@@ -33,14 +33,5 @@ describe('ownerFirebaseConfig', () => {
     }
     expect(ownerFirebaseConfig({})).toBeNull();
     expect(ownerFirebaseConfig({ ...FULL_ENV, VITE_FIREBASE_APP_ID: 42 })).toBeNull();
-  });
-});
-
-describe('cloudSyncNote', () => {
-  it('names the right backend for the config source', () => {
-    expect(cloudSyncNote('owner')).toContain('OpenCanvas cloud sync');
-    expect(cloudSyncNote('owner')).not.toContain('your Firebase project');
-    expect(cloudSyncNote('pasted')).toContain('your Firebase project');
-    expect(cloudSyncNote(null)).toContain('your Firebase project');
   });
 });
