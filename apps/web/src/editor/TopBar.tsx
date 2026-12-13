@@ -228,7 +228,7 @@ export function TopBar({ onOpenPanel, onOpenShortcuts }: TopBarProps) {
     <>
       <header className="flex h-[52px] items-center gap-1 border-b border-border bg-panel px-2 sm:gap-2 sm:px-3">
         <a
-          href="#/"
+          href="#/app"
           aria-label="OpenCanvas: back to your designs"
           className="flex items-center gap-2 font-semibold tracking-tight"
         >

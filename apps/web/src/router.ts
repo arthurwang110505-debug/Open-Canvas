@@ -5,6 +5,7 @@ import { useMemo, useSyncExternalStore } from 'react';
  * (`#/design/<id>`) working from `file://` and any static host without server rewrites.
  */
 export type Route =
+  | { name: 'landing' }
   | { name: 'dashboard' }
   | { name: 'login' }
   | { name: 'editor'; projectId: string }
@@ -13,7 +14,8 @@ export type Route =
 
 export function parseRoute(hash: string): Route {
   const path = hash.startsWith('#') ? hash.slice(1) : hash;
-  if (path === '' || path === '/') return { name: 'dashboard' };
+  if (path === '' || path === '/') return { name: 'landing' };
+  if (path === '/app') return { name: 'dashboard' };
   if (path === '/login') return { name: 'login' };
   let match = /^\/design\/([^/?#]+)$/.exec(path);
   const projectId = match?.[1];
@@ -26,8 +28,10 @@ export function parseRoute(hash: string): Route {
 
 export function routeToHash(route: Route): string {
   switch (route.name) {
-    case 'dashboard':
+    case 'landing':
       return '#/';
+    case 'dashboard':
+      return '#/app';
     case 'login':
       return '#/login';
     case 'editor':

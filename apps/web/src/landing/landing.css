@@ -1,0 +1,383 @@
+/*
+ * Landing page styling. Deliberately scoped to `.lp-page` with its own palette: the marketing
+ * site is always this rich dark look regardless of the editor's theme. Everything decorative
+ * honors `prefers-reduced-motion` at the bottom.
+ */
+
+.lp-page {
+  --lp-bg: #07070f;
+  --lp-bg-soft: #0b0b18;
+  --lp-text: #f4f2ff;
+  --lp-muted: #a5a1c2;
+  --lp-faint: #6f6a92;
+  --lp-violet: #8b5cf6;
+  --lp-violet-deep: #6d45e8;
+  --lp-cyan: #34d6ee;
+  --lp-coral: #fb7185;
+  --lp-amber: #fbbf24;
+  --lp-card: rgba(255, 255, 255, 0.035);
+  --lp-card-hover: rgba(255, 255, 255, 0.06);
+  --lp-border: rgba(255, 255, 255, 0.09);
+  --lp-glow: rgba(139, 92, 246, 0.35);
+
+  min-height: 100%;
+  min-height: 100dvh;
+  background:
+    radial-gradient(1200px 600px at 80% -10%, rgba(109, 69, 232, 0.16), transparent 60%),
+    radial-gradient(900px 500px at 10% 110%, rgba(52, 214, 238, 0.1), transparent 55%),
+    var(--lp-bg);
+  color: var(--lp-text);
+  font-family: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  overflow-x: clip;
+}
+
+.lp-display {
+  font-family: 'Bricolage Grotesque', 'Inter', ui-sans-serif, system-ui, sans-serif;
+  letter-spacing: -0.02em;
+}
+
+/* Film grain over the whole page for texture. */
+.lp-page::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0.05;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
+}
+
+.lp-page main,
+.lp-page header,
+.lp-page footer {
+  position: relative;
+  z-index: 1;
+}
+
+/* ------------------------------------------------------------------ */
+/* Aurora blobs                                                        */
+/* ------------------------------------------------------------------ */
+
+.lp-aurora {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(90px);
+  opacity: 0.5;
+  pointer-events: none;
+  animation: lp-drift 18s ease-in-out infinite alternate;
+}
+
+.lp-aurora-a {
+  width: 480px;
+  height: 480px;
+  background: radial-gradient(circle, rgba(109, 69, 232, 0.55), transparent 65%);
+}
+
+.lp-aurora-b {
+  width: 420px;
+  height: 420px;
+  background: radial-gradient(circle, rgba(52, 214, 238, 0.32), transparent 65%);
+  animation-delay: -6s;
+}
+
+.lp-aurora-c {
+  width: 380px;
+  height: 380px;
+  background: radial-gradient(circle, rgba(251, 113, 133, 0.22), transparent 65%);
+  animation-delay: -12s;
+}
+
+@keyframes lp-drift {
+  from {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    transform: translate3d(40px, -28px, 0) scale(1.12);
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Scroll reveal                                                       */
+/* ------------------------------------------------------------------ */
+
+.lp-reveal {
+  opacity: 0;
+  transform: translateY(26px);
+  transition:
+    opacity 0.8s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.8s cubic-bezier(0.16, 1, 0.3, 1);
+  transition-delay: var(--lp-reveal-delay, 0ms);
+  will-change: opacity, transform;
+}
+
+.lp-reveal.is-visible {
+  opacity: 1;
+  transform: none;
+}
+
+/* ------------------------------------------------------------------ */
+/* Marquee ticker                                                      */
+/* ------------------------------------------------------------------ */
+
+.lp-marquee {
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
+}
+
+.lp-marquee-track {
+  display: flex;
+  width: max-content;
+  gap: 1.25rem;
+  animation: lp-marquee 46s linear infinite;
+}
+
+.lp-marquee-reverse .lp-marquee-track {
+  animation-direction: reverse;
+  animation-duration: 54s;
+}
+
+.lp-marquee:hover .lp-marquee-track {
+  animation-play-state: paused;
+}
+
+@keyframes lp-marquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Hero mockup                                                         */
+/* ------------------------------------------------------------------ */
+
+.lp-mockup {
+  animation: lp-float 9s ease-in-out infinite;
+  transform: perspective(1400px) rotateX(4deg) rotateY(-6deg);
+  transition: transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.lp-mockup:hover {
+  transform: perspective(1400px) rotateX(1deg) rotateY(-1deg) scale(1.015);
+}
+
+@keyframes lp-float {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  50% {
+    translate: 0 -14px;
+  }
+}
+
+.lp-chip-float {
+  animation: lp-float 7s ease-in-out infinite;
+}
+
+.lp-chip-float-delayed {
+  animation: lp-float 8s ease-in-out -3s infinite;
+}
+
+/* Dashed selection that breathes. */
+.lp-selection {
+  outline: 1.5px dashed rgba(52, 214, 238, 0.9);
+  outline-offset: 2px;
+  animation: lp-breathe 3.2s ease-in-out infinite;
+}
+
+@keyframes lp-breathe {
+  0%,
+  100% {
+    outline-color: rgba(52, 214, 238, 0.9);
+  }
+  50% {
+    outline-color: rgba(52, 214, 238, 0.35);
+  }
+}
+
+.lp-handle {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  background: #fff;
+  border: 1.5px solid rgba(52, 214, 238, 0.9);
+}
+
+/* Fake cursor drifting over the mockup. */
+.lp-cursor {
+  animation: lp-cursor-move 7s ease-in-out infinite;
+}
+
+@keyframes lp-cursor-move {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+  30% {
+    transform: translate(26px, -18px);
+  }
+  60% {
+    transform: translate(-14px, 12px);
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Cards & buttons                                                     */
+/* ------------------------------------------------------------------ */
+
+.lp-card {
+  background: var(--lp-card);
+  border: 1px solid var(--lp-border);
+  border-radius: 1.25rem;
+  transition:
+    background 0.28s ease,
+    border-color 0.28s ease,
+    transform 0.28s cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 0.28s ease;
+}
+
+.lp-card:hover {
+  background: var(--lp-card-hover);
+  border-color: rgba(139, 92, 246, 0.35);
+  transform: translateY(-4px);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.35);
+}
+
+/* Gradient hairline on the hero visual. */
+.lp-gradient-frame {
+  border-radius: 1.5rem;
+  padding: 1px;
+  background: linear-gradient(
+    135deg,
+    rgba(139, 92, 246, 0.6),
+    rgba(52, 214, 238, 0.35),
+    rgba(251, 113, 133, 0.3),
+    rgba(139, 92, 246, 0.12)
+  );
+  box-shadow:
+    0 30px 90px rgba(109, 69, 232, 0.28),
+    0 10px 40px rgba(0, 0, 0, 0.45);
+}
+
+.lp-gradient-text {
+  background: linear-gradient(92deg, #c4b5fd 0%, #8b5cf6 28%, #34d6ee 62%, #fb7185 100%);
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: lp-gradient-slide 9s ease-in-out infinite alternate;
+}
+
+@keyframes lp-gradient-slide {
+  from {
+    background-position: 0% 50%;
+  }
+  to {
+    background-position: 100% 50%;
+  }
+}
+
+.lp-btn-primary {
+  background: linear-gradient(135deg, #7c4df1, #6d45e8 55%, #5b34d6);
+  color: #fff;
+  box-shadow:
+    0 10px 32px rgba(109, 69, 232, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  transition:
+    transform 0.22s cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 0.22s ease,
+    filter 0.22s ease;
+}
+
+.lp-btn-primary:hover {
+  transform: translateY(-2px);
+  filter: brightness(1.07);
+  box-shadow:
+    0 16px 44px rgba(109, 69, 232, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+.lp-btn-primary:active {
+  transform: translateY(0);
+}
+
+.lp-btn-ghost {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--lp-border);
+  color: var(--lp-text);
+  transition:
+    background 0.22s ease,
+    border-color 0.22s ease,
+    transform 0.22s ease;
+}
+
+.lp-btn-ghost:hover {
+  background: rgba(255, 255, 255, 0.09);
+  border-color: rgba(255, 255, 255, 0.2);
+  transform: translateY(-2px);
+}
+
+/* Glass nav */
+.lp-nav {
+  background: rgba(7, 7, 15, 0.65);
+  -webkit-backdrop-filter: blur(16px) saturate(1.4);
+  backdrop-filter: blur(16px) saturate(1.4);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+/* FAQ details */
+.lp-faq summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+.lp-faq summary::-webkit-details-marker {
+  display: none;
+}
+
+.lp-faq details[open] .lp-faq-chevron {
+  transform: rotate(45deg);
+}
+
+.lp-faq-chevron {
+  transition: transform 0.25s ease;
+}
+
+/* Footer link hover */
+.lp-link {
+  color: var(--lp-muted);
+  transition: color 0.2s ease;
+}
+
+.lp-link:hover {
+  color: var(--lp-text);
+}
+
+/* ------------------------------------------------------------------ */
+/* Reduced motion                                                      */
+/* ------------------------------------------------------------------ */
+
+@media (prefers-reduced-motion: reduce) {
+  .lp-page *,
+  .lp-page *::before,
+  .lp-page *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .lp-reveal {
+    opacity: 1;
+    transform: none;
+  }
+
+  .lp-mockup {
+    transform: none;
+  }
+}

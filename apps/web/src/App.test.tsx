@@ -34,9 +34,15 @@ async function seededServices(): Promise<ProjectsServices> {
   return servicesFor(store);
 }
 
-function setHash(hash: string) {
+async function setHash(hash: string) {
   act(() => {
     window.location.hash = hash;
+  });
+  // Let jsdom's hashchange task reach the router subscribers before assertions.
+  await act(async () => {
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
   });
 }
 
@@ -49,15 +55,20 @@ describe('App routing', () => {
     window.location.hash = '';
   });
 
-  it('starts on the dashboard', async () => {
+  it('starts on the marketing homepage and serves the dashboard at #/app', async () => {
     render(<App projects={servicesFor(createMemoryProjectStore())} />);
+    expect(
+      await screen.findByRole('heading', { name: /Design anything/i }),
+    ).toBeInTheDocument();
+
+    await setHash('#/app');
     expect(
       await screen.findByRole('heading', { name: 'What will you design today?' }),
     ).toBeInTheDocument();
   });
 
   it('opens the editor for a design hash', async () => {
-    setHash(`#/design/${PROJECT_ID}`);
+    await setHash(`#/design/${PROJECT_ID}`);
     render(<App projects={await seededServices()} />);
     expect(await screen.findByRole('textbox', { name: 'Design name' })).toHaveValue('Route design');
   });
@@ -66,21 +77,22 @@ describe('App routing', () => {
     const user = userEvent.setup();
     const services = await seededServices();
     render(<App projects={services} />);
+    await setHash('#/app');
     await screen.findByRole('heading', { name: 'What will you design today?' });
 
-    setHash(`#/design/${PROJECT_ID}`);
+    await setHash(`#/design/${PROJECT_ID}`);
     expect(await screen.findByRole('textbox', { name: 'Design name' })).toHaveValue('Route design');
 
     await user.click(screen.getByRole('link', { name: 'OpenCanvas: back to your designs' }));
     expect(
       await screen.findByRole('heading', { name: 'What will you design today?' }),
     ).toBeInTheDocument();
-    expect(window.location.hash).toBe('#/');
+    expect(window.location.hash).toBe('#/app');
   });
 
   it('explains an unknown route and offers a way back', async () => {
     const user = userEvent.setup();
-    setHash('#/settings');
+    await setHash('#/settings');
     render(<App projects={servicesFor(createMemoryProjectStore())} />);
 
     expect(await screen.findByRole('heading', { name: 'Nothing here' })).toBeInTheDocument();

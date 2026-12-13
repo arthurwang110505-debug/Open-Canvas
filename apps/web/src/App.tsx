@@ -21,6 +21,9 @@ const ShareViewer = lazy(() =>
 const LoginPage = lazy(() =>
   import('./cloud/LoginPage').then((module) => ({ default: module.LoginPage })),
 );
+const LandingPage = lazy(() =>
+  import('./landing/LandingPage').then((module) => ({ default: module.LandingPage })),
+);
 
 function RouteFallback({ label }: { label: string }) {
   return (
@@ -56,6 +59,12 @@ function UnknownRoute({ path }: { path: string }) {
 function Routes() {
   const route = useRoute();
   switch (route.name) {
+    case 'landing':
+      return (
+        <Suspense fallback={<RouteFallback label="Opening the homepage…" />}>
+          <LandingPage />
+        </Suspense>
+      );
     case 'dashboard':
       return <Dashboard />;
     case 'login':

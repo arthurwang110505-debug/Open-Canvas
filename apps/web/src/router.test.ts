@@ -3,10 +3,14 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { navigate, parseRoute, routeToHash } from './router';
 
 describe('parseRoute', () => {
-  it('maps an empty or root hash to the dashboard', () => {
-    expect(parseRoute('')).toEqual({ name: 'dashboard' });
-    expect(parseRoute('#')).toEqual({ name: 'dashboard' });
-    expect(parseRoute('#/')).toEqual({ name: 'dashboard' });
+  it('maps an empty or root hash to the landing page', () => {
+    expect(parseRoute('')).toEqual({ name: 'landing' });
+    expect(parseRoute('#')).toEqual({ name: 'landing' });
+    expect(parseRoute('#/')).toEqual({ name: 'landing' });
+  });
+
+  it('maps the app hash to the dashboard', () => {
+    expect(parseRoute('#/app')).toEqual({ name: 'dashboard' });
   });
 
   it('maps the login hash to the login page', () => {
@@ -27,9 +31,11 @@ describe('parseRoute', () => {
 
 describe('routeToHash', () => {
   it('round-trips every route', () => {
-    expect(routeToHash({ name: 'dashboard' })).toBe('#/');
+    expect(routeToHash({ name: 'landing' })).toBe('#/');
+    expect(routeToHash({ name: 'dashboard' })).toBe('#/app');
     expect(routeToHash({ name: 'login' })).toBe('#/login');
     expect(parseRoute(routeToHash({ name: 'login' }))).toEqual({ name: 'login' });
+    expect(parseRoute(routeToHash({ name: 'landing' }))).toEqual({ name: 'landing' });
     expect(routeToHash({ name: 'editor', projectId: 'doc 1' })).toBe('#/design/doc%201');
     expect(routeToHash({ name: 'not-found', path: '/x' })).toBe('#/x');
     expect(parseRoute(routeToHash({ name: 'editor', projectId: 'doc_1' }))).toEqual({
@@ -52,6 +58,8 @@ describe('navigate', () => {
     navigate({ name: 'editor', projectId: 'doc_1' });
     expect(window.location.hash).toBe('#/design/doc_1');
     navigate({ name: 'dashboard' });
+    expect(window.location.hash).toBe('#/app');
+    navigate({ name: 'landing' });
     expect(window.location.hash).toBe('#/');
   });
 });
