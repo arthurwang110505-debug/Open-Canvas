@@ -2,8 +2,10 @@ import type { ProjectFolder } from '@opencanvas/storage';
 import { Button, Menu, MenuContent, MenuItem, MenuTrigger } from '@opencanvas/ui';
 import {
   Folder,
+  Cloud,
   FolderPlus,
   Home,
+  LogIn,
   LayoutTemplate,
   MoreHorizontal,
   Pencil,
@@ -38,6 +40,8 @@ interface HomeSidebarProps {
   onCreateFolder: () => void;
   onRenameFolder: (folder: ProjectFolder) => void;
   onDeleteFolder: (folder: ProjectFolder) => void;
+  onOpenCloud: () => void;
+  onOpenLogin: () => void;
 }
 
 const MAIN_NAV: {
@@ -104,6 +108,8 @@ export function HomeSidebar({
   onCreateFolder,
   onRenameFolder,
   onDeleteFolder,
+  onOpenCloud,
+  onOpenLogin,
 }: HomeSidebarProps) {
   const isMobile = useMediaQuery('(max-width: 1023px)');
   const sidebarRef = useRef<HTMLElement | null>(null);
@@ -229,6 +235,8 @@ export function HomeSidebar({
               onClick={() => onChangeView(item.view)}
             />
           ))}
+          <NavButton label="Cloud sync" icon={Cloud} selected={false} onClick={onOpenCloud} />
+          <NavButton label="Sign in" icon={LogIn} selected={false} onClick={onOpenLogin} />
         </nav>
 
         <div className="flex min-h-0 flex-col border-t border-border px-3 py-3 lg:flex-1 lg:py-4">

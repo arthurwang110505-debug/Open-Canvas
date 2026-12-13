@@ -96,8 +96,14 @@ filters.
 
 ## Milestone 5 — Cloud (optional)
 
-- [ ] `apps/api`: authentication, user-owned projects, S3-compatible asset storage
-- [ ] Offline-aware sync with versioning, optimistic concurrency and conflict preservation
+- [x] Cloud layer over the user's own Firebase project (Auth email/password + Google, Firestore
+      project records, Storage asset blobs) — chosen over a bespoke `apps/api` so the backend is
+      genuinely optional and free for self-hosters; the `ProjectStore` contract keeps the cloud
+      interchangeable with local storage
+- [x] Offline-aware sync with versioning, optimistic concurrency and conflict preservation
+      (deletions propagate only when the other side is unchanged; conflicting versions are kept
+      as conflicted copies, never destroyed)
+- [ ] Cross-device organization metadata (starred, folders, trash), real share links, comments
 
 ## Milestone 6 — Release
 

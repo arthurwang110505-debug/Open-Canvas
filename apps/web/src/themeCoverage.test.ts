@@ -12,6 +12,8 @@ const ROOTS = [HERE, resolve(HERE, '../../../packages/ui/src')];
  * Whole files that are deliberately one colour in both themes: Present mode is a darkened
  * theatre by design, and the thumbnails render a design's own paper, which is the document
  * rather than the interface. Switching the app to dark must not repaint someone's artwork.
+ * The marketing homepage likewise owns its own always-dark palette — it is a poster, not app
+ * chrome, and follows the brand look regardless of the editor theme.
  *
  * Anything narrower is marked in place with a `theme-ok:` comment giving the reason, so the
  * exception lives next to the code it excuses instead of in a list that nobody rereads.
@@ -21,6 +23,7 @@ const EXEMPT = [
   'editor/PageThumbnail.tsx',
   'templates/TemplateThumbnail.tsx',
   'projects/ProjectThumbnail.tsx',
+  'landing/LandingPage.tsx',
 ];
 
 const INLINE_EXEMPT = 'theme-ok:';

@@ -18,6 +18,12 @@ const ProjectEditor = lazy(() =>
 const ShareViewer = lazy(() =>
   import('./share/ShareViewer').then((module) => ({ default: module.ShareViewer })),
 );
+const LoginPage = lazy(() =>
+  import('./cloud/LoginPage').then((module) => ({ default: module.LoginPage })),
+);
+const LandingPage = lazy(() =>
+  import('./landing/LandingPage').then((module) => ({ default: module.LandingPage })),
+);
 
 function RouteFallback({ label }: { label: string }) {
   return (
@@ -53,8 +59,20 @@ function UnknownRoute({ path }: { path: string }) {
 function Routes() {
   const route = useRoute();
   switch (route.name) {
+    case 'landing':
+      return (
+        <Suspense fallback={<RouteFallback label="Opening the homepage…" />}>
+          <LandingPage />
+        </Suspense>
+      );
     case 'dashboard':
       return <Dashboard />;
+    case 'login':
+      return (
+        <Suspense fallback={<RouteFallback label="Opening the sign-in page…" />}>
+          <LoginPage />
+        </Suspense>
+      );
     case 'editor':
       // Keyed by project so switching designs remounts the editor with a fresh store.
       return (

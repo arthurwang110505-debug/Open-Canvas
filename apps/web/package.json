@@ -69,6 +69,7 @@
     "@opencanvas/icons": "workspace:*",
     "@opencanvas/storage": "workspace:*",
     "@opencanvas/ui": "workspace:*",
+    "firebase": "12",
     "lucide-react": "^1.57.0",
     "qrcode-generator": "^2.0.4",
     "react": "^19.3.0",

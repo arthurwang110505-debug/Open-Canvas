@@ -80,7 +80,7 @@ describe('ProjectEditor', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('No saved design with id "doc_missing".');
 
     await user.click(screen.getByRole('button', { name: 'Back to designs' }));
-    expect(window.location.hash).toBe('#/');
+    expect(window.location.hash).toBe('#/app');
   });
 
   it('autosaves an edit to the project store and marks it saved', async () => {
