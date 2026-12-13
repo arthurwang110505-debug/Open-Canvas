@@ -569,6 +569,10 @@ export function Dashboard() {
           setMobileNavOpen(false);
           setShowCloud(true);
         }}
+        onOpenLogin={() => {
+          setMobileNavOpen(false);
+          navigate({ name: 'login' });
+        }}
       />
 
       <main className="flex min-h-0 min-w-0 flex-1 flex-col">

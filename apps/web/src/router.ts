@@ -6,6 +6,7 @@ import { useMemo, useSyncExternalStore } from 'react';
  */
 export type Route =
   | { name: 'dashboard' }
+  | { name: 'login' }
   | { name: 'editor'; projectId: string }
   | { name: 'share'; shareId: string }
   | { name: 'not-found'; path: string };
@@ -13,6 +14,7 @@ export type Route =
 export function parseRoute(hash: string): Route {
   const path = hash.startsWith('#') ? hash.slice(1) : hash;
   if (path === '' || path === '/') return { name: 'dashboard' };
+  if (path === '/login') return { name: 'login' };
   let match = /^\/design\/([^/?#]+)$/.exec(path);
   const projectId = match?.[1];
   if (projectId) return { name: 'editor', projectId: decodeURIComponent(projectId) };
@@ -26,6 +28,8 @@ export function routeToHash(route: Route): string {
   switch (route.name) {
     case 'dashboard':
       return '#/';
+    case 'login':
+      return '#/login';
     case 'editor':
       return `#/design/${encodeURIComponent(route.projectId)}`;
     case 'share':

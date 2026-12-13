@@ -1,28 +1,17 @@
-import { Button, Input } from '@opencanvas/ui';
+import { Button } from '@opencanvas/ui';
 import { Cloud, CloudOff, LogOut, RefreshCw, Trash2 } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useRef, useState } from 'react';
 
 import type { ProjectStore } from '@opencanvas/storage';
 import type { Result } from '@opencanvas/document';
-import {
-  clearFirebaseConfig,
-  loadFirebaseConfig,
-  saveFirebaseConfig,
-  validateFirebaseConfig,
-} from '../cloud/firebaseConfig';
-import { createFirebaseCloudServices } from '../cloud/firebaseCloud';
+import { AuthForm, CLOUD_SYNC_NOTE, FirebaseConfigForm } from './AuthForm';
 import {
   createLocalStorageSyncStateStore,
   syncProjectStores,
   type SyncReport,
-} from '../cloud/syncEngine';
-import {
-  describeCloudError,
-  type CloudError,
-  type CloudServices,
-  type CloudUser,
-  type FirebaseConfig,
-} from '../cloud/types';
+} from './syncEngine';
+import { useCloudConnection } from './useCloudConnection';
+import { describeCloudError, type CloudError, type CloudServices, type FirebaseConfig } from './types';
 import { Modal } from '../projects/Modal';
 
 interface CloudDialogProps {
@@ -34,135 +23,55 @@ interface CloudDialogProps {
   createServices?: (config: FirebaseConfig) => Promise<Result<CloudServices, CloudError>>;
 }
 
-type Phase = 'starting' | 'config' | 'signed-out' | 'signed-in';
-
-const HONEST_NOTE =
-  'Sync mirrors project documents and images both ways. Starred flags, folders and trash stay on this device.';
-
+/**
+ * Sync management over the connected cloud: connect (first run), sign in, sync now with an
+ * honest report, sign out. The state machine is shared with the login page via
+ * `useCloudConnection`; this dialog adds the sync action on top.
+ */
 export function CloudDialog({ local, onClose, onSynced, createServices }: CloudDialogProps) {
-  const [phase, setPhase] = useState<Phase>(() =>
-    loadFirebaseConfig() ? 'starting' : 'config',
-  );
-  const [configText, setConfigText] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const cloud = useCloudConnection(createServices);
   const [report, setReport] = useState<SyncReport | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [account, setAccount] = useState<string | null>(null);
-
-  const servicesRef = useRef<CloudServices | null>(null);
-  const [savedConfig, setSavedConfig] = useState<FirebaseConfig | null>(null);
+  const [syncing, setSyncing] = useState(false);
+  const [syncError, setSyncError] = useState<string | null>(null);
   const stateRef = useRef(createLocalStorageSyncStateStore());
-  const loadServices = createServices ?? createFirebaseCloudServices;
 
-  const connect = useCallback(
-    async (config: FirebaseConfig) => {
-      setBusy(true);
-      setError(null);
-      setSavedConfig(config);
-      const result = await loadServices(config);
-      setBusy(false);
-      if (!result.ok) {
-        setError(describeCloudError(result.error));
-        return;
-      }
-      servicesRef.current = result.value;
-      const user = result.value.auth.currentUser();
-      setAccount(user?.email ?? null);
-      setPhase(user ? 'signed-in' : 'signed-out');
-    },
-    [loadServices],
-  );
-
-  useEffect(() => {
-    const saved = loadFirebaseConfig();
-    if (saved) {
-      // Deferred one tick so connection state updates land outside the effect body.
-      void Promise.resolve().then(() => connect(saved));
-    }
-  }, [connect]);
-
-  const submitConfig = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(configText);
-    } catch {
-      setError('That is not valid JSON. Paste the config object from the Firebase console.');
-      return;
-    }
-    const validated = validateFirebaseConfig(parsed);
-    if (!validated.ok) {
-      setError(validated.error);
-      return;
-    }
-    saveFirebaseConfig(validated.value);
-    void connect(validated.value);
-  };
-
-  const runAuth = async (
-    action: () => Promise<Result<CloudUser, CloudError>>,
-  ) => {
-    setBusy(true);
-    setError(null);
-    const result = await action();
-    setBusy(false);
-    if (!result.ok) {
-      setError(result.error.message);
-      return;
-    }
-    setAccount(result.value.email ?? null);
-    setPhase('signed-in');
-  };
+  const busy = cloud.busy || syncing;
 
   const runSync = async () => {
-    const services = servicesRef.current;
+    const services = cloud.services;
     if (!services) return;
-    setBusy(true);
-    setError(null);
+    setSyncing(true);
+    setSyncError(null);
     setReport(null);
     const result = await syncProjectStores({
       local,
       cloud: services.projects,
       state: stateRef.current,
     });
-    setBusy(false);
+    setSyncing(false);
     if (!result.ok) {
-      setError(describeCloudError(result.error));
+      setSyncError(describeCloudError(result.error));
       return;
     }
     setReport(result.value);
     onSynced?.();
   };
 
-  const signOut = async () => {
-    await servicesRef.current?.auth.signOut();
-    setAccount(null);
-    setReport(null);
-    setPhase('signed-out');
-  };
-
-  const forgetConfig = () => {
-    clearFirebaseConfig();
-    servicesRef.current = null;
-    setSavedConfig(null);
-    setReport(null);
-    setError(null);
-    setPhase('config');
-  };
+  const error = syncError ?? cloud.error;
 
   return (
     <Modal labelledBy="cloud-dialog-title" onClose={onClose} className="max-w-[520px]">
       <header className="flex items-start justify-between gap-3 border-b border-border px-5 py-4">
         <div>
           <span className="grid size-9 place-items-center rounded-xl bg-primary/10 text-primary">
-            {phase === 'signed-in' ? <Cloud className="size-4" /> : <CloudOff className="size-4" />}
+            {cloud.phase === 'signed-in' ? <Cloud className="size-4" /> : <CloudOff className="size-4" />}
           </span>
           <h2 id="cloud-dialog-title" className="mt-2 text-lg font-semibold">
             Cloud sync with Firebase
           </h2>
-          <p className="mt-1 text-sm text-muted-foreground">{HONEST_NOTE}</p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {CLOUD_SYNC_NOTE} Starred flags, folders and trash stay on this device.
+          </p>
         </div>
       </header>
 
@@ -173,97 +82,32 @@ export function CloudDialog({ local, onClose, onSynced, createServices }: CloudD
           </p>
         ) : null}
 
-        {phase === 'starting' ? <p className="text-sm text-muted-foreground">Connecting…</p> : null}
+        {cloud.phase === 'starting' ? <p className="text-sm text-muted-foreground">Connecting…</p> : null}
 
-        {phase === 'config' ? (
-          <form onSubmit={submitConfig} className="space-y-3">
-            <label className="block text-sm font-medium" htmlFor="cloud-config">
-              Firebase web app config (JSON)
-            </label>
-            <textarea
-              id="cloud-config"
-              value={configText}
-              onChange={(event) => setConfigText(event.target.value)}
-              rows={7}
-              spellCheck={false}
-              placeholder='{"apiKey": "…", "authDomain": "…", "projectId": "…", …}'
-              className="w-full rounded-xl border border-border bg-background px-3 py-2 font-mono text-xs"
-            />
-            <p className="text-xs text-muted-foreground">
-              Project settings → General → Your apps → SDK setup and configuration. The config is
-              kept in this browser only.
-            </p>
-            <Button type="submit" disabled={busy || configText.trim() === ''}>
-              {busy ? 'Connecting…' : 'Connect'}
-            </Button>
-          </form>
+        {cloud.phase === 'config' ? (
+          <FirebaseConfigForm busy={busy} connectFromText={cloud.connectFromText} />
         ) : null}
 
-        {phase === 'signed-out' ? (
-          <form
-            className="space-y-3"
-            onSubmit={(event) => {
-              event.preventDefault();
-              void runAuth(() => servicesRef.current!.auth.signIn(email, password));
-            }}
-          >
-            <label className="block text-sm font-medium" htmlFor="cloud-email">
-              Email
-            </label>
-            <Input
-              id="cloud-email"
-              type="email"
-              autoComplete="email"
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              required
-            />
-            <label className="block text-sm font-medium" htmlFor="cloud-password">
-              Password
-            </label>
-            <Input
-              id="cloud-password"
-              type="password"
-              autoComplete="current-password"
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              required
-            />
-            <div className="flex flex-wrap gap-2">
-              <Button type="submit" disabled={busy}>
-                Sign in
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                disabled={busy}
-                onClick={() => void runAuth(() => servicesRef.current!.auth.signUp(email, password))}
-              >
-                Create account
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                disabled={busy}
-                onClick={() => void runAuth(() => servicesRef.current!.auth.signInWithGoogle())}
-              >
-                Continue with Google
-              </Button>
-            </div>
-          </form>
+        {cloud.phase === 'signed-out' ? (
+          <AuthForm
+            busy={busy}
+            onSignIn={cloud.signIn}
+            onSignUp={cloud.signUp}
+            onGoogle={cloud.signInWithGoogle}
+          />
         ) : null}
 
-        {phase === 'signed-in' ? (
+        {cloud.phase === 'signed-in' ? (
           <div className="space-y-3">
             <p className="text-sm">
-              Signed in as <span className="font-medium">{account ?? 'your account'}</span>
+              Signed in as <span className="font-medium">{cloud.account ?? 'your account'}</span>
             </p>
             <div className="flex flex-wrap gap-2">
               <Button onClick={() => void runSync()} disabled={busy}>
                 <RefreshCw className="size-4" />
-                {busy ? 'Syncing…' : 'Sync now'}
+                {syncing ? 'Syncing…' : 'Sync now'}
               </Button>
-              <Button variant="outline" onClick={() => void signOut()} disabled={busy}>
+              <Button variant="outline" onClick={cloud.signOut} disabled={busy}>
                 <LogOut className="size-4" />
                 Sign out
               </Button>
@@ -280,8 +124,8 @@ export function CloudDialog({ local, onClose, onSynced, createServices }: CloudD
       </div>
 
       <footer className="flex items-center justify-between gap-3 border-t border-border px-5 py-4">
-        {savedConfig ? (
-          <Button variant="ghost" onClick={forgetConfig} disabled={busy}>
+        {cloud.savedConfig ? (
+          <Button variant="ghost" onClick={cloud.forgetConfig} disabled={busy}>
             <Trash2 className="size-4" />
             Forget this Firebase config
           </Button>
