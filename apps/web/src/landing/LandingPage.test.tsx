@@ -19,8 +19,8 @@ describe('LandingPage', () => {
     render(<LandingPage />);
 
     expect(screen.getByRole('heading', { level: 1, name: /Design anything/i })).toBeTruthy();
-    expect(screen.getByRole('heading', { name: /Everything a design studio does/i })).toBeTruthy();
-    expect(screen.getByRole('heading', { name: /Idea to export in three moves/i })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: /Everything you need to finish the job/i })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: /From blank canvas to finished file/i })).toBeTruthy();
     expect(screen.getByRole('heading', { name: /Straight answers/i })).toBeTruthy();
 
     // Marketing copy stays honest: no counts, no AI claims, cloud is optional and user-supplied.
@@ -32,7 +32,7 @@ describe('LandingPage', () => {
     const user = userEvent.setup();
     render(<LandingPage />);
 
-    await user.click(screen.getAllByRole('button', { name: /Start designing — free/ })[0]!);
+    await user.click(screen.getAllByRole('button', { name: /Start designing/ })[0]!);
     expect(window.location.hash).toBe('#/app');
 
     // Scope to the page header — the footer repeats both links.

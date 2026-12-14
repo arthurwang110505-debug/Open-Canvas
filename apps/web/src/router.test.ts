@@ -17,6 +17,10 @@ describe('parseRoute', () => {
     expect(parseRoute('#/login')).toEqual({ name: 'login' });
   });
 
+  it('maps the account hash to the account dashboard', () => {
+    expect(parseRoute('#/account')).toEqual({ name: 'account' });
+  });
+
   it('maps a design hash to the editor', () => {
     expect(parseRoute('#/design/doc_1')).toEqual({ name: 'editor', projectId: 'doc_1' });
     expect(parseRoute('#/design/doc%201')).toEqual({ name: 'editor', projectId: 'doc 1' });
@@ -34,6 +38,8 @@ describe('routeToHash', () => {
     expect(routeToHash({ name: 'landing' })).toBe('#/');
     expect(routeToHash({ name: 'dashboard' })).toBe('#/app');
     expect(routeToHash({ name: 'login' })).toBe('#/login');
+    expect(routeToHash({ name: 'account' })).toBe('#/account');
+    expect(parseRoute(routeToHash({ name: 'account' }))).toEqual({ name: 'account' });
     expect(parseRoute(routeToHash({ name: 'login' }))).toEqual({ name: 'login' });
     expect(parseRoute(routeToHash({ name: 'landing' }))).toEqual({ name: 'landing' });
     expect(routeToHash({ name: 'editor', projectId: 'doc 1' })).toBe('#/design/doc%201');

@@ -1,48 +1,9 @@
 import { Button, Input } from '@opencanvas/ui';
-import { useState, type FormEvent } from 'react';
+import { useState } from 'react';
 
-/** The scope statement every auth surface shows — keep it identical everywhere. */
+/** The scope statement every auth surface shows. One config source, one wording. */
 export const CLOUD_SYNC_NOTE =
-  'Signing in connects this browser to your Firebase project for cloud sync. Your designs stay on this device until you sync.';
-
-interface FirebaseConfigFormProps {
-  busy: boolean;
-  /** Runs JSON parse + validation + persistence; returns false with an error already set. */
-  connectFromText: (text: string) => boolean;
-}
-
-export function FirebaseConfigForm({ busy, connectFromText }: FirebaseConfigFormProps) {
-  const [configText, setConfigText] = useState('');
-
-  const submit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    connectFromText(configText);
-  };
-
-  return (
-    <form onSubmit={submit} className="space-y-3">
-      <label className="block text-sm font-medium" htmlFor="cloud-config">
-        Firebase web app config (JSON)
-      </label>
-      <textarea
-        id="cloud-config"
-        value={configText}
-        onChange={(event) => setConfigText(event.target.value)}
-        rows={7}
-        spellCheck={false}
-        placeholder='{"apiKey": "…", "authDomain": "…", "projectId": "…", …}'
-        className="w-full rounded-xl border border-border bg-background px-3 py-2 font-mono text-xs"
-      />
-      <p className="text-xs text-muted-foreground">
-        Project settings → General → Your apps → SDK setup and configuration. The config is kept
-        in this browser only.
-      </p>
-      <Button type="submit" disabled={busy || configText.trim() === ''}>
-        {busy ? 'Connecting…' : 'Connect'}
-      </Button>
-    </form>
-  );
-}
+  'Signing in connects this browser to OpenCanvas cloud sync. Your designs stay on this device until you sync.';
 
 interface AuthFormProps {
   busy: boolean;

@@ -5,13 +5,13 @@ import {
   Cloud,
   FolderPlus,
   Home,
-  LogIn,
   LayoutTemplate,
   MoreHorizontal,
   Pencil,
   Plus,
   Star,
   Trash2,
+  UserRound,
   X,
 } from 'lucide-react';
 import { useEffect, useRef } from 'react';
@@ -41,7 +41,7 @@ interface HomeSidebarProps {
   onRenameFolder: (folder: ProjectFolder) => void;
   onDeleteFolder: (folder: ProjectFolder) => void;
   onOpenCloud: () => void;
-  onOpenLogin: () => void;
+  onOpenAccount: () => void;
 }
 
 const MAIN_NAV: {
@@ -109,7 +109,7 @@ export function HomeSidebar({
   onRenameFolder,
   onDeleteFolder,
   onOpenCloud,
-  onOpenLogin,
+  onOpenAccount,
 }: HomeSidebarProps) {
   const isMobile = useMediaQuery('(max-width: 1023px)');
   const sidebarRef = useRef<HTMLElement | null>(null);
@@ -236,7 +236,7 @@ export function HomeSidebar({
             />
           ))}
           <NavButton label="Cloud sync" icon={Cloud} selected={false} onClick={onOpenCloud} />
-          <NavButton label="Sign in" icon={LogIn} selected={false} onClick={onOpenLogin} />
+          <NavButton label="Account" icon={UserRound} selected={false} onClick={onOpenAccount} />
         </nav>
 
         <div className="flex min-h-0 flex-col border-t border-border px-3 py-3 lg:flex-1 lg:py-4">

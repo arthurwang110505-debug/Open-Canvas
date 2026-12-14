@@ -1,9 +1,10 @@
 import { Button } from '@opencanvas/ui';
-import { ArrowLeft, LogOut, Trash2 } from 'lucide-react';
+import { ArrowLeft, CloudOff } from 'lucide-react';
+import { useEffect } from 'react';
 
 import type { Result } from '@opencanvas/document';
 import { navigate } from '../router';
-import { AuthForm, CLOUD_SYNC_NOTE, FirebaseConfigForm } from './AuthForm';
+import { AuthForm, CLOUD_SYNC_NOTE } from './AuthForm';
 import { useCloudConnection } from './useCloudConnection';
 import type { CloudError, CloudServices, FirebaseConfig } from './types';
 
@@ -13,12 +14,16 @@ interface LoginPageProps {
 }
 
 /**
- * The sign-in page (`#/login`). Google sign-in leads, email/password follows, and the first
- * visit pastes the user's own Firebase web config. Everything about what signing in does and
- * does not affect is stated on the page — local designs never require an account.
+ * The sign-in page (`#/login`): the single place users authenticate. Google sign-in leads,
+ * email/password follows. There is no configuration step — the deployment supplies the
+ * cloud. Once signed in, the user lands on the account dashboard (`#/account`).
  */
 export function LoginPage({ createServices }: LoginPageProps) {
   const cloud = useCloudConnection(createServices);
+
+  useEffect(() => {
+    if (cloud.phase === 'signed-in') navigate({ name: 'account' });
+  }, [cloud.phase]);
 
   return (
     <div className="grid min-h-full place-items-center bg-background p-6">
@@ -33,9 +38,7 @@ export function LoginPage({ createServices }: LoginPageProps) {
               <circle cx="21" cy="21" r="7" opacity="0.85" />
             </svg>
           </span>
-          <h1 className="text-xl font-semibold tracking-tight">
-            {cloud.phase === 'signed-in' ? 'Your account' : 'Sign in to OpenCanvas'}
-          </h1>
+          <h1 className="text-xl font-semibold tracking-tight">Sign in to OpenCanvas</h1>
           <p className="text-sm text-muted-foreground">{CLOUD_SYNC_NOTE}</p>
         </header>
 
@@ -52,8 +55,17 @@ export function LoginPage({ createServices }: LoginPageProps) {
           <p className="text-sm text-muted-foreground">Connecting…</p>
         ) : null}
 
-        {cloud.phase === 'config' ? (
-          <FirebaseConfigForm busy={cloud.busy} connectFromText={cloud.connectFromText} />
+        {cloud.phase === 'unconfigured' ? (
+          <div className="rounded-xl border border-border bg-muted/30 px-4 py-5 text-center">
+            <span className="mx-auto grid size-10 place-items-center rounded-full bg-muted text-muted-foreground">
+              <CloudOff className="size-5" aria-hidden="true" />
+            </span>
+            <p className="mt-3 text-sm font-medium">Cloud sync is not available yet</p>
+            <p className="mt-1.5 text-sm text-muted-foreground">
+              This deployment has not connected a cloud. You can design, export and present
+              without signing in.
+            </p>
+          </div>
         ) : null}
 
         {cloud.phase === 'signed-out' ? (
@@ -66,36 +78,21 @@ export function LoginPage({ createServices }: LoginPageProps) {
         ) : null}
 
         {cloud.phase === 'signed-in' ? (
-          <div className="space-y-4">
+          <div className="space-y-3 text-center">
             <p className="text-sm">
               Signed in as <span className="font-medium">{cloud.account ?? 'your account'}</span>
             </p>
-            <Button className="w-full" onClick={() => navigate({ name: 'dashboard' })}>
-              Continue to OpenCanvas
-            </Button>
-            <Button
-              variant="outline"
-              className="w-full"
-              disabled={cloud.busy}
-              onClick={cloud.signOut}
-            >
-              <LogOut className="size-4" />
-              Sign out
+            <Button className="w-full" onClick={() => navigate({ name: 'account' })}>
+              Continue to your account
             </Button>
           </div>
         ) : null}
 
-        <footer className="flex items-center justify-between gap-3 border-t border-border pt-4">
+        <footer className="flex justify-center border-t border-border pt-4">
           <Button variant="ghost" onClick={() => navigate({ name: 'dashboard' })}>
             <ArrowLeft className="size-4" />
             Back to your designs
           </Button>
-          {cloud.savedConfig ? (
-            <Button variant="ghost" onClick={cloud.forgetConfig} disabled={cloud.busy}>
-              <Trash2 className="size-4" />
-              Forget config
-            </Button>
-          ) : null}
         </footer>
       </div>
     </div>

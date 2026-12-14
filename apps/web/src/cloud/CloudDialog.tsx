@@ -1,10 +1,11 @@
 import { Button } from '@opencanvas/ui';
-import { Cloud, CloudOff, LogOut, RefreshCw, Trash2 } from 'lucide-react';
+import { Cloud, CloudOff, LogOut, RefreshCw } from 'lucide-react';
 import { useRef, useState } from 'react';
 
 import type { ProjectStore } from '@opencanvas/storage';
 import type { Result } from '@opencanvas/document';
-import { AuthForm, CLOUD_SYNC_NOTE, FirebaseConfigForm } from './AuthForm';
+import { AuthForm, CLOUD_SYNC_NOTE } from './AuthForm';
+import { navigate } from '../router';
 import {
   createLocalStorageSyncStateStore,
   syncProjectStores,
@@ -84,8 +85,14 @@ export function CloudDialog({ local, onClose, onSynced, createServices }: CloudD
 
         {cloud.phase === 'starting' ? <p className="text-sm text-muted-foreground">Connecting…</p> : null}
 
-        {cloud.phase === 'config' ? (
-          <FirebaseConfigForm busy={busy} connectFromText={cloud.connectFromText} />
+        {cloud.phase === 'unconfigured' ? (
+          <div className="rounded-xl border border-border bg-muted/30 px-4 py-5 text-center">
+            <p className="text-sm font-medium">Cloud sync is not available yet</p>
+            <p className="mt-1.5 text-sm text-muted-foreground">
+              This deployment has not connected a cloud. You can design, export and present
+              without signing in.
+            </p>
+          </div>
         ) : null}
 
         {cloud.phase === 'signed-out' ? (
@@ -111,6 +118,15 @@ export function CloudDialog({ local, onClose, onSynced, createServices }: CloudD
                 <LogOut className="size-4" />
                 Sign out
               </Button>
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  onClose();
+                  navigate({ name: 'account' });
+                }}
+              >
+                Account dashboard
+              </Button>
             </div>
             {report ? (
               <p role="status" className="rounded-xl border border-border bg-muted/40 px-3 py-2 text-sm">
@@ -124,14 +140,7 @@ export function CloudDialog({ local, onClose, onSynced, createServices }: CloudD
       </div>
 
       <footer className="flex items-center justify-between gap-3 border-t border-border px-5 py-4">
-        {cloud.savedConfig ? (
-          <Button variant="ghost" onClick={cloud.forgetConfig} disabled={busy}>
-            <Trash2 className="size-4" />
-            Forget this Firebase config
-          </Button>
-        ) : (
-          <span />
-        )}
+        <span />
         <Button variant="outline" onClick={onClose}>
           Close
         </Button>

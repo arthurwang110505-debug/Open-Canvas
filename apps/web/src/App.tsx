@@ -24,6 +24,9 @@ const LoginPage = lazy(() =>
 const LandingPage = lazy(() =>
   import('./landing/LandingPage').then((module) => ({ default: module.LandingPage })),
 );
+const AccountDashboard = lazy(() =>
+  import('./cloud/AccountDashboard').then((module) => ({ default: module.AccountDashboard })),
+);
 
 function RouteFallback({ label }: { label: string }) {
   return (
@@ -71,6 +74,12 @@ function Routes() {
       return (
         <Suspense fallback={<RouteFallback label="Opening the sign-in page…" />}>
           <LoginPage />
+        </Suspense>
+      );
+    case 'account':
+      return (
+        <Suspense fallback={<RouteFallback label="Opening your account…" />}>
+          <AccountDashboard />
         </Suspense>
       );
     case 'editor':

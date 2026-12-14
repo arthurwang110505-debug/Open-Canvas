@@ -569,9 +569,9 @@ export function Dashboard() {
           setMobileNavOpen(false);
           setShowCloud(true);
         }}
-        onOpenLogin={() => {
+        onOpenAccount={() => {
           setMobileNavOpen(false);
-          navigate({ name: 'login' });
+          navigate({ name: 'account' });
         }}
       />
 
