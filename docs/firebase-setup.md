@@ -10,16 +10,18 @@ sign in and design. This guide is that operator's runbook.
 2. **Authentication** → *Get started* → *Sign-in method*: enable **Email/Password** and
    **Google** (Google needs a support email).
 3. **Firestore Database** → *Create database* → production mode, pick a nearby region.
-4. **Storage** → *Get started* (keep the default bucket).
-5. **Project settings** (⚙) → *General* → *Your apps* → **Add app** → Web `</>` → copy the
+   That is the whole product surface: image blobs are chunked into Firestore too, so the
+   **free Spark plan is enough** — you never need Firebase Storage or a billing account.
+4. **Project settings** (⚙) → *General* → *Your apps* → **Add app** → Web `</>` → copy the
    `firebaseConfig` object. You need its six fields:
    `apiKey`, `authDomain`, `projectId`, `storageBucket`, `messagingSenderId`, `appId`.
 
 ## 2. Security rules
 
-Each user must only touch their own data. The app stores documents at
-`users/{uid}/projects/{projectId}` (Firestore) and image blobs at
-`users/{uid}/projects/{projectId}/assets/{assetId}` (Storage).
+Each user must only touch their own data. Everything lives in Firestore: documents at
+`users/{uid}/projects/{projectId}` and image assets at
+`users/{uid}/projects/{projectId}/assets/{assetId}` (chunked across sub-documents). One
+rule set covers all of it.
 
 **Firestore → Rules:**
 
@@ -28,19 +30,6 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     match /users/{uid}/{document=**} {
-      allow read, write: if request.auth != null && request.auth.uid == uid;
-    }
-  }
-}
-```
-
-**Storage → Rules:**
-
-```javascript
-rules_version = '2';
-service firebase.storage {
-  match /b/{bucket}/o {
-    match /users/{uid}/{allPaths=**} {
       allow read, write: if request.auth != null && request.auth.uid == uid;
     }
   }
@@ -57,7 +46,7 @@ host's environment settings (e.g. Vercel → Project → Settings → Environmen
 | `VITE_FIREBASE_API_KEY` | `apiKey` |
 | `VITE_FIREBASE_AUTH_DOMAIN` | `authDomain` |
 | `VITE_FIREBASE_PROJECT_ID` | `projectId` |
-| `VITE_FIREBASE_STORAGE_BUCKET` | `storageBucket` |
+| `VITE_FIREBASE_STORAGE_BUCKET` | `storageBucket` (a standard config field; the Storage product is not used) |
 | `VITE_FIREBASE_MESSAGING_SENDER_ID` | `messagingSenderId` |
 | `VITE_FIREBASE_APP_ID` | `appId` |
 
@@ -87,6 +76,8 @@ the variables are set.
 ## Data model (for reference)
 
 - Firestore `users/{uid}/projects/{projectId}` — project summary fields + the document JSON.
-- Storage `users/{uid}/projects/{projectId}/assets/{assetId}` — image blobs.
+- Firestore `users/{uid}/projects/{projectId}/assets/{assetId}` — image assets: a meta
+  document plus base64 chunk sub-documents. (Firebase Storage is not used; the whole app
+  runs on the free Spark plan.)
 - Sync is a bidirectional mirror with optimistic concurrency; conflicting versions are kept
   as *conflicted copies*, never destroyed. Starred flags, folders and trash stay per-device.

@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { fromFirestoreRecord, mapAuthError, toFirestoreRecord } from './firebaseCloud';
+import {
+  FirestoreAssetBlobStore,
+  fromFirestoreRecord,
+  mapAuthError,
+  toFirestoreRecord,
+  type FirestoreDocs,
+} from './firebaseCloud';
 import type { StoredProject } from '@opencanvas/storage';
 
 describe('Firestore record mapping', () => {
@@ -37,5 +43,141 @@ describe('mapAuthError', () => {
   it('falls back to the underlying message', () => {
     expect(mapAuthError(new Error('boom')).message).toBe('boom');
     expect(mapAuthError('weird').message).toBe('weird');
+  });
+});
+
+/* ------------------------------------------------------------------ */
+/* Chunked Firestore asset store                                       */
+/* ------------------------------------------------------------------ */
+
+function memoryDocs() {
+  const store = new Map<string, Record<string, unknown>>();
+  const docs: FirestoreDocs = {
+    get: (path) => Promise.resolve(store.get(path.join('/'))),
+    set: (path, data) => {
+      store.set(path.join('/'), { ...data });
+      return Promise.resolve();
+    },
+    delete: (path) => {
+      store.delete(path.join('/'));
+      return Promise.resolve();
+    },
+    list: (path) => {
+      const prefix = path.join('/') + '/';
+      const children: { id: string; data: Record<string, unknown> }[] = [];
+      for (const [key, data] of store) {
+        if (!key.startsWith(prefix)) continue;
+        const rest = key.slice(prefix.length);
+        if (rest.includes('/')) continue; // direct children only
+        children.push({ id: rest, data });
+      }
+      return Promise.resolve(children);
+    },
+  };
+  return { docs, store };
+}
+
+function bytesBlob(bytes: number[], type = 'image/png'): Blob {
+  return new Blob([new Uint8Array(bytes)], { type });
+}
+
+async function blobBytes(blob: Blob): Promise<number[]> {
+  return [...new Uint8Array(await blob.arrayBuffer())];
+}
+
+describe('FirestoreAssetBlobStore (chunked)', () => {
+  const assetPath = 'users/u1/projects/p1/assets';
+
+  function storeWith(chunkChars = 16) {
+    const mem = memoryDocs();
+    return { mem, store: new FirestoreAssetBlobStore(mem.docs, 'u1', 'p1', chunkChars) };
+  }
+
+  it('round-trips a small blob with its mime type', async () => {
+    const { store } = storeWith();
+    await store.put('a', bytesBlob([1, 2, 250, 255], 'image/png'));
+    const got = await store.get('a');
+    expect(got).toBeDefined();
+    expect(got!.type).toBe('image/png');
+    expect(await blobBytes(got!)).toEqual([1, 2, 250, 255]);
+    expect(await store.has('a')).toBe(true);
+  });
+
+  it('round-trips a blob larger than the encode block size', async () => {
+    const { store } = storeWith(500_000); // one chunk; exercises the 32K encode loop
+    const bytes = Array.from({ length: 40_000 }, (_unused, i) => i % 251);
+    await store.put('big', bytesBlob(bytes));
+    expect(await blobBytes((await store.get('big'))!)).toEqual(bytes);
+  });
+
+  it('splits large blobs across chunk documents and reassembles them', async () => {
+    const { mem, store } = storeWith(16);
+    const bytes = Array.from({ length: 100 }, (_unused, i) => i);
+    await store.put('a', bytesBlob(bytes));
+
+    const meta = mem.store.get(`${assetPath}/a`);
+    expect(meta).toEqual({ bytes: 100, mime: 'image/png', chunks: 9 }); // ceil(136 base64 chars / 16)
+    const chunkKeys = [...mem.store.keys()].filter((key) => key.includes('/chunks/'));
+    expect(chunkKeys).toHaveLength(9);
+    expect(await blobBytes((await store.get('a'))!)).toEqual(bytes);
+  });
+
+  it('returns undefined for missing assets and partial uploads', async () => {
+    const { mem, store } = storeWith();
+    expect(await store.get('missing')).toBeUndefined();
+    expect(await store.has('missing')).toBe(false);
+
+    await store.put('a', bytesBlob([1, 2, 3], 'image/png'));
+    mem.store.delete(`${assetPath}/a/chunks/0`);
+    expect(await store.get('a')).toBeUndefined(); // completion marker without chunks
+  });
+
+  it('treats malformed meta as missing', async () => {
+    const { mem, store } = storeWith();
+    mem.store.set(`${assetPath}/bad`, { bytes: 'x', mime: 3, chunks: null });
+    expect(await store.get('bad')).toBeUndefined();
+    expect(await store.has('bad')).toBe(false);
+  });
+
+  it('guards against corrupted lengths', async () => {
+    const { mem, store } = storeWith();
+    await store.put('a', bytesBlob([1, 2, 3], 'image/png'));
+    mem.store.set(`${assetPath}/a`, { bytes: 99, mime: 'image/png', chunks: 1 });
+    expect(await store.get('a')).toBeUndefined();
+  });
+
+  it('deletes stale chunks when an asset shrinks', async () => {
+    const { mem, store } = storeWith(16);
+    await store.put('a', bytesBlob(Array.from({ length: 100 }, () => 7)));
+    await store.put('a', bytesBlob([9, 9], 'image/png'));
+
+    const chunkKeys = [...mem.store.keys()].filter((key) => key.includes('/chunks/'));
+    expect(chunkKeys).toEqual([`${assetPath}/a/chunks/0`]);
+    expect(await blobBytes((await store.get('a'))!)).toEqual([9, 9]);
+  });
+
+  it('delete removes meta and chunks and is idempotent', async () => {
+    const { mem, store } = storeWith(16);
+    await store.put('a', bytesBlob(Array.from({ length: 100 }, () => 7)));
+    await store.delete('a');
+    expect([...mem.store.keys()]).toEqual([]);
+    expect(await store.keys()).toEqual([]);
+    await store.delete('a'); // no throw
+  });
+
+  it('lists asset ids only — never chunk documents', async () => {
+    const { store } = storeWith(16);
+    await store.put('a', bytesBlob(Array.from({ length: 100 }, () => 1)));
+    await store.put('b', bytesBlob([2], 'image/jpeg'));
+    expect([...(await store.keys())].sort()).toEqual(['a', 'b']);
+  });
+
+  it('round-trips an empty blob', async () => {
+    const { store } = storeWith();
+    await store.put('empty', new Blob([], { type: 'image/png' }));
+    const got = await store.get('empty');
+    expect(got).toBeDefined();
+    expect(got!.size).toBe(0);
+    expect(got!.type).toBe('image/png');
   });
 });
