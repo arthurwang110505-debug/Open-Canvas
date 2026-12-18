@@ -218,9 +218,11 @@ remaining Tier 1 item and two Tier 2 items:
 2. **Stickers/emoji strip** (Tier 2; open licences only).
 3. **Bubble/pyramid/pictogram charts** (small; the chart family is now 7 kinds).
 4. **Tier 3 — opt-in backend (Milestone 5):** ~~cloud backup/sync~~ **landed 2026-12-12** as an
-   opt-in sync engine over the user's own Firebase project (Auth + Firestore + Storage; the SDK
-   is lazy-loaded so the local-first bundle is unchanged). Still open within Tier 3: real share
-   links, comments, team brand kits, and cross-device organization metadata.
+   opt-in sync engine over the user's own Firebase project (Auth + Firestore with chunked
+   blobs — no Firebase Storage, so the free Spark plan suffices; the SDK is lazy-loaded so the
+   local-first bundle is unchanged). Also landed 2026-12-12 (PR #21): version archive,
+   publishable view links with live mirror, and cross-device organization metadata. Still open
+   within Tier 3: comments and team brand kits.
 5. **Tier 4 — AI providers (Milestone 4):** Magic-Studio equivalents through the provider
    abstraction, each as an undoable, schema-validated command with clear data disclosure.
 
