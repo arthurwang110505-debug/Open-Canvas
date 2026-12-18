@@ -4,7 +4,8 @@ import { useEffect } from 'react';
 
 import type { Result } from '@opencanvas/document';
 import { navigate } from '../router';
-import { AuthForm, CLOUD_SYNC_NOTE } from './AuthForm';
+import { AuthForm, CLOUD_SYNC_SIGNIN_NOTE } from './AuthForm';
+import { consumeLoginNext } from './loginReturn';
 import { useCloudConnection } from './useCloudConnection';
 import type { CloudError, CloudServices, FirebaseConfig } from './types';
 
@@ -22,7 +23,15 @@ export function LoginPage({ createServices }: LoginPageProps) {
   const cloud = useCloudConnection(createServices);
 
   useEffect(() => {
-    if (cloud.phase === 'signed-in') navigate({ name: 'account' });
+    if (cloud.phase !== 'signed-in') return;
+    // Return to wherever the user came from ("Sign in to sync"); the default is their
+    // designs, not an account page.
+    const next = consumeLoginNext();
+    if (next && next.startsWith('#/') && !next.startsWith('#/login')) {
+      window.location.hash = next;
+    } else {
+      navigate({ name: 'dashboard' });
+    }
   }, [cloud.phase]);
 
   return (
@@ -39,7 +48,7 @@ export function LoginPage({ createServices }: LoginPageProps) {
             </svg>
           </span>
           <h1 className="text-xl font-semibold tracking-tight">Sign in to OpenCanvas</h1>
-          <p className="text-sm text-muted-foreground">{CLOUD_SYNC_NOTE}</p>
+          <p className="text-sm text-muted-foreground">{CLOUD_SYNC_SIGNIN_NOTE}</p>
         </header>
 
         {cloud.error ? (
@@ -82,8 +91,8 @@ export function LoginPage({ createServices }: LoginPageProps) {
             <p className="text-sm">
               Signed in as <span className="font-medium">{cloud.account ?? 'your account'}</span>
             </p>
-            <Button className="w-full" onClick={() => navigate({ name: 'account' })}>
-              Continue to your account
+            <Button className="w-full" onClick={() => navigate({ name: 'dashboard' })}>
+              Continue to your designs
             </Button>
           </div>
         ) : null}

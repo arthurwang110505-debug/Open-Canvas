@@ -1,6 +1,13 @@
 import { Button, Input } from '@opencanvas/ui';
 import { useState } from 'react';
 
+/**
+ * What signed-out surfaces say: cloud sync needs an account — and local saving continues
+ * either way. One wording everywhere.
+ */
+export const CLOUD_SYNC_SIGNIN_NOTE =
+  'Sign in to turn on cloud sync. Until then, your designs stay saved on this device.';
+
 /** The scope statement every auth surface shows. One config source, one wording. */
 export const CLOUD_SYNC_NOTE =
   'Signing in connects this browser to OpenCanvas cloud sync. Your designs stay on this device until you sync.';

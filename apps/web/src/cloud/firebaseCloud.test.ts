@@ -1,12 +1,19 @@
 import { describe, expect, it } from 'vitest';
+
+const fixedDate = new Date('2026-12-01T09:00:00.000Z');
 import {
   FirestoreAssetBlobStore,
+  FirestorePublicShareStore,
+  FirestoreVersionArchive,
   fromFirestoreRecord,
   mapAuthError,
   toFirestoreRecord,
   type FirestoreDocs,
 } from './firebaseCloud';
 import type { StoredProject } from '@opencanvas/storage';
+import { createBlankDocument } from '@opencanvas/document';
+
+import type { SavedVersion } from '../editor/versions';
 
 describe('Firestore record mapping', () => {
   const record: StoredProject = {
@@ -38,6 +45,11 @@ describe('mapAuthError', () => {
     const mapped = mapAuthError({ code: 'auth/invalid-credential' });
     expect(mapped.code).toBe('auth-failed');
     expect(mapped.message).toContain('email and password');
+  });
+
+  it('explains unauthorized domains actionably', () => {
+    const mapped = mapAuthError({ code: 'auth/unauthorized-domain' });
+    expect(mapped.message).toContain('Authorized domains');
   });
 
   it('falls back to the underlying message', () => {
@@ -179,5 +191,101 @@ describe('FirestoreAssetBlobStore (chunked)', () => {
     expect(got).toBeDefined();
     expect(got!.size).toBe(0);
     expect(got!.type).toBe('image/png');
+  });
+});
+
+describe('FirestoreVersionArchive (chunked)', () => {
+  const doc = createBlankDocument({ id: 'p1', name: 'Archive', now: fixedDate });
+
+  it('round-trips a version through meta + chunks and lists newest first', async () => {
+    const { docs, store } = memoryDocs();
+    const archive = new FirestoreVersionArchive(docs, () => 'u1', 16); // tiny chunks on purpose
+    const older: SavedVersion = {
+      id: 'v_old',
+      name: 'Older',
+      createdAt: '2026-12-01T09:00:00.000Z',
+      source: 'auto',
+      document: doc,
+    };
+    const newer: SavedVersion = {
+      id: 'v_new',
+      name: 'Before launch',
+      createdAt: '2026-12-01T10:00:00.000Z',
+      source: 'manual',
+      document: doc,
+    };
+    await archive.upload('p1', older);
+    await archive.upload('p1', newer);
+
+    expect(store.has('users/u1/projects/p1/versions/v_new')).toBe(true);
+    expect(store.has('users/u1/projects/p1/versions/v_new/chunks/0')).toBe(true);
+    expect([...store.keys()].some((key) => key.includes('v_new/chunks/'))).toBe(true);
+
+    const listed = await archive.list('p1');
+    expect(listed.map((meta) => meta.id)).toEqual(['v_new', 'v_old']);
+    expect(listed[0]?.source).toBe('manual');
+
+    const restored = await archive.download('p1', 'v_new');
+    expect(restored?.id).toBe('p1');
+    expect(restored?.pages[0]?.id).toBe(doc.pages[0]?.id);
+
+    await archive.remove('p1', 'v_new');
+    expect((await archive.list('p1')).map((meta) => meta.id)).toEqual(['v_old']);
+    expect([...store.keys()].some((key) => key.includes('v_new'))).toBe(false);
+  });
+
+  it('returns null for missing versions and for documents of another design', async () => {
+    const { docs } = memoryDocs();
+    const archive = new FirestoreVersionArchive(docs, () => 'u1');
+    expect(await archive.download('p1', 'nope')).toBeNull();
+
+    const foreign = createBlankDocument({ id: 'p_other', name: 'X', now: fixedDate });
+    await archive.upload('p1', {
+      id: 'v_bad',
+      name: 'Mismatched',
+      createdAt: '2026-12-01T10:00:00.000Z',
+      source: 'manual',
+      document: foreign,
+    });
+    expect(await archive.download('p1', 'v_bad')).toBeNull();
+  });
+});
+
+describe('FirestorePublicShareStore (chunked)', () => {
+  it('round-trips a published snapshot with assets and cleans up on remove', async () => {
+    const { docs, store } = memoryDocs();
+    const shares = new FirestorePublicShareStore(docs, () => 'u1', 16);
+    const document = createBlankDocument({ id: 'p1', name: 'Poster', now: fixedDate });
+    const draft = {
+      shareId: 'shr_abc',
+      projectId: 'p1',
+      name: 'Poster',
+      updatedAt: '2026-12-02T09:00:00.000Z',
+      publishedAt: '2026-12-02T09:00:00.000Z',
+      mirroredAt: '2026-12-02T09:00:00.000Z',
+    };
+    await shares.put(
+      draft,
+      JSON.stringify(document),
+      new Map([['img1', new Blob(['image-bytes'], { type: 'image/png' })]]),
+    );
+
+    expect(await shares.getMeta('shr_abc')).toEqual({ ...draft, ownerUid: 'u1' });
+    const restored: unknown = JSON.parse((await shares.getDocument('shr_abc')) ?? 'null');
+    expect((restored as { id?: string }).id).toBe('p1');
+    expect(await shares.hasAsset('shr_abc', 'img1')).toBe(true);
+    expect((await shares.getAsset('shr_abc', 'img1'))?.size).toBe(11);
+    expect((await shares.listOwned()).map((meta) => meta.shareId)).toEqual(['shr_abc']);
+
+    // Anonymous readers see the same bytes through the public paths.
+    expect(store.has('public/shr_abc')).toBe(true);
+    expect(store.has('public/shr_abc/assets/img1')).toBe(true);
+
+    await shares.remove('shr_abc');
+    expect(await shares.getMeta('shr_abc')).toBeNull();
+    expect(await shares.getDocument('shr_abc')).toBeNull();
+    expect(await shares.listOwned()).toEqual([]);
+    expect([...store.keys()].some((key) => key.startsWith('public/shr_abc'))).toBe(false);
+    expect([...store.keys()].some((key) => key.includes('publicShares'))).toBe(false);
   });
 });

@@ -88,7 +88,7 @@ describe('LoginPage', () => {
     window.location.hash = '';
   });
 
-  it('signs in with Google and lands on the account dashboard', async () => {
+  it('signs in with Google and lands on the designs dashboard', async () => {
     const user = userEvent.setup();
     for (const [key, value] of Object.entries(OWNER_ENV)) vi.stubEnv(key, value);
     const cloud = fakeCloud(null);
@@ -100,11 +100,11 @@ describe('LoginPage', () => {
     await user.click(screen.getByRole('button', { name: /Continue with Google/ }));
 
     await waitFor(() => {
-      expect(window.location.hash).toBe('#/account');
+      expect(window.location.hash).toBe('#/app');
     });
   });
 
-  it('signs in with email and lands on the account dashboard', async () => {
+  it('signs in with email and lands on the designs dashboard', async () => {
     const user = userEvent.setup();
     for (const [key, value] of Object.entries(OWNER_ENV)) vi.stubEnv(key, value);
     const cloud = fakeCloud(null);
@@ -118,7 +118,24 @@ describe('LoginPage', () => {
     await user.click(screen.getByRole('button', { name: 'Sign in' }));
 
     await waitFor(() => {
-      expect(window.location.hash).toBe('#/account');
+      expect(window.location.hash).toBe('#/app');
+    });
+  });
+
+  it('returns to the page the user came from after sign-in', async () => {
+    const user = userEvent.setup();
+    for (const [key, value] of Object.entries(OWNER_ENV)) vi.stubEnv(key, value);
+    const cloud = fakeCloud(null);
+    sessionStorage.setItem('oc:login-next', '#/design/doc_a');
+    renderLogin(ok(cloud.services));
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Continue with Google/ })).toBeTruthy();
+    });
+    await user.click(screen.getByRole('button', { name: /Continue with Google/ }));
+
+    await waitFor(() => {
+      expect(window.location.hash).toBe('#/design/doc_a');
     });
   });
 
@@ -138,7 +155,7 @@ describe('LoginPage', () => {
     await waitFor(() => {
       expect(screen.getByRole('alert').textContent).toContain('That did not work.');
     });
-    expect(window.location.hash).not.toBe('#/account');
+    expect(window.location.hash).not.toBe('#/app');
   });
 
   it('shows an honest unconfigured state when the deployment has no cloud', () => {

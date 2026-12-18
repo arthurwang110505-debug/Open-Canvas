@@ -5,6 +5,8 @@ import { Button } from '@opencanvas/ui';
 import { ChevronLeft, ChevronRight, Pause, Play, X } from 'lucide-react';
 
 interface Props {
+  /** Resolves image assets for cloud-loaded shares; local shares render without one. */
+  resolveImageHref?: (asset: ImageAsset) => Promise<string>;
   document: DesignDocument;
   initialPageIndex?: number;
   onClose: () => void;
@@ -39,7 +41,13 @@ function formatClock(totalSeconds: number): string {
  * the presenter's eyes only, a talk timer and hands-free autoplay. Entrance animations play;
  * a still download keeps the final frame.
  */
-export function PresentMode({ document: doc, initialPageIndex = 0, onClose, onSetTransition }: Props) {
+export function PresentMode({
+  document: doc,
+  initialPageIndex = 0,
+  onClose,
+  onSetTransition,
+  resolveImageHref,
+}: Props) {
   const [idx, setIdx] = useState(initialPageIndex);
   const [direction, setDirection] = useState<'next' | 'prev'>('next');
   const [showNotes, setShowNotes] = useState(false);
@@ -63,13 +71,13 @@ export function PresentMode({ document: doc, initialPageIndex = 0, onClose, onSe
     void (async () => {
       // Animations are a playback concern: the presenter sees entrances, a still download does not
       // (the Video download records them frame by frame instead).
-      const res = await renderPageToSvg(doc, { pageId: page.id, animations: true });
+      const res = await renderPageToSvg(doc, { pageId: page.id, animations: true, resolveImageHref });
       if (!cancelled && res.ok) setRendered({ pageId: page.id, svg: res.value });
     })();
     return () => {
       cancelled = true;
     };
-  }, [doc, page]);
+  }, [doc, page, resolveImageHref]);
 
   const goPrev = useCallback(() => {
     setDirection('prev');

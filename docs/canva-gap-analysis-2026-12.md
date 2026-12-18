@@ -239,3 +239,21 @@ Websites suite, print fulfillment, app marketplace, real-time multiplayer (unles
 The strategy is not to become Canva, but to close Tier 1–2 so that a Canva user never hits a
 *small* wall (QR code, hyperlink, vector PDF, trash), and to keep the *big* walls (AI,
 multiplayer, native apps) visibly labelled as deliberate, documented gaps.
+
+
+## 5. Account, cloud sync & sign-in (added in the 2026-12-12 pass)
+
+| Aspect | Canva | OpenCanvas | Verdict |
+| --- | --- | --- | --- |
+| Autosave | Continuous cloud autosave within seconds, always on, with a visible save-status indicator | Local autosave was already continuous; cloud sync was manual | closed this pass: debounced push after every save, periodic passes, focus/network-recovery passes, visible honest status |
+| Signed-out messaging | Guest editing with prompts to sign in to keep work | Designs work without an account; the UI now states plainly that cloud sync needs sign-in | closed this pass |
+| Offline | Autosave needs a connection | Local-first: offline editing works and cloud sync resumes automatically | **advantage** |
+| Conflict safety | Manual "Make a copy" recovery on sync errors | Automatic last-write-wins with preserved *conflicted copies* | advantage |
+| Sign-in options | Google, Apple, Facebook, Microsoft, email and more | Google + email/password | open (Apple sign-in when an iOS surface exists) |
+| Version history | Visual history panel with restore | None (conflict copies only) | open — largest remaining gap in this area |
+| Multi-device liveness | Near-instant | Scheduled/event-driven sync this pass; live listeners are a future enhancement | open |
+| Account surface | Brand kit, team permissions, shared-edit links, reusable cloud asset library | Account page (info, stats, sync, sign-out); read-only share links; assets live per project | open |
+
+Sign-in returns people to where they were, a sign-in through the sync dialog closes it and
+starts the first sync automatically, and signed-out surfaces distinguish "cloud not
+configured" (honest, no account prompt) from "sign in to enable cloud sync".

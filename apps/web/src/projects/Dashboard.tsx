@@ -765,7 +765,7 @@ export function Dashboard() {
                     <p className="text-xs font-semibold uppercase tracking-[0.14em] text-primary">
                       Template library
                     </p>
-                    <h1 className="mt-1 text-2xl font-bold tracking-tight sm:text-3xl">
+                    <h1 className="mt-1 font-display text-2xl leading-tight tracking-tight sm:text-3xl">
                       Find your next favorite
                     </h1>
                     <p className="mt-1 text-sm text-muted-foreground">
@@ -798,16 +798,16 @@ export function Dashboard() {
                     </p>
                     <h1
                       id="projects-heading"
-                      className="mt-1 text-2xl font-bold tracking-tight sm:text-3xl"
+                      className="mt-1 font-display text-2xl leading-tight tracking-tight sm:text-3xl"
                     >
                       {pageHeading.title}
                     </h1>
-                    <p className="mt-1 text-sm text-muted-foreground">{pageHeading.subtitle}</p>
+                    <p className="mt-1.5 font-serif text-base italic text-muted-foreground">{pageHeading.subtitle}</p>
                   </div>
                   {activeView === 'trash' ? null : (
                     <Button
                       onClick={() => setShowCreateDesign(true)}
-                      className="self-start rounded-full sm:self-auto"
+                      className="self-start rounded-md sm:self-auto"
                     >
                       <Sparkles className="size-4" /> Create a design
                     </Button>

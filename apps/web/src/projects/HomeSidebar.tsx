@@ -1,4 +1,5 @@
 import type { ProjectFolder } from '@opencanvas/storage';
+import { useCloudSync } from '../cloud/CloudSyncContext';
 import { Button, Menu, MenuContent, MenuItem, MenuTrigger } from '@opencanvas/ui';
 import {
   Folder,
@@ -60,12 +61,15 @@ function NavButton({
   label,
   icon: Icon,
   count,
+  hint,
   selected,
   onClick,
 }: {
   label: string;
   icon: typeof Home;
   count?: number;
+  /** A short state note under the label (e.g. "Sign in to enable cloud sync"). */
+  hint?: string;
   selected: boolean;
   onClick: () => void;
 }) {
@@ -84,6 +88,11 @@ function NavButton({
       <span className="min-w-0 flex-1 truncate">
         {label}
         {count !== undefined ? <span className="sr-only">{` ${count} designs`}</span> : null}
+        {hint ? (
+          <span className="block truncate text-[11px] font-normal text-muted-foreground">
+            {hint}
+          </span>
+        ) : null}
       </span>{' '}
       {count !== undefined ? (
         <span aria-hidden="true" className="text-[11px] tabular-nums text-muted-foreground">
@@ -111,6 +120,9 @@ export function HomeSidebar({
   onOpenCloud,
   onOpenAccount,
 }: HomeSidebarProps) {
+  const cloudSync = useCloudSync();
+  const cloudSyncHint =
+    cloudSync?.phase === 'signed-out' ? 'Sign in to enable cloud sync' : undefined;
   const isMobile = useMediaQuery('(max-width: 1023px)');
   const sidebarRef = useRef<HTMLElement | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
@@ -235,7 +247,13 @@ export function HomeSidebar({
               onClick={() => onChangeView(item.view)}
             />
           ))}
-          <NavButton label="Cloud sync" icon={Cloud} selected={false} onClick={onOpenCloud} />
+          <NavButton
+            label="Cloud sync"
+            icon={Cloud}
+            hint={cloudSyncHint}
+            selected={false}
+            onClick={onOpenCloud}
+          />
           <NavButton label="Account" icon={UserRound} selected={false} onClick={onOpenAccount} />
         </nav>
 
