@@ -2,6 +2,8 @@ import type { DesignDocument } from '@opencanvas/document';
 import { notifyLocalChange } from '../cloud/syncSignals';
 import type { EditorStore } from '@opencanvas/editor-core';
 import { Autosaver, DEFAULT_AUTOSAVE_DELAY_MS } from '@opencanvas/storage';
+
+import { maybeAutoSnapshot } from './versions';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 
 export type SaveStatus = 'disabled' | 'idle' | 'scheduled' | 'saving' | 'error';
@@ -76,6 +78,8 @@ export function createPersistence(options?: PersistenceOptions): PersistenceCont
       store.getState().markSaved(snapshot);
       publish({ lastSavedAt: now().toISOString(), errorMessage: null });
       notifyLocalChange();
+      // Rolling snapshots are throttled in `maybeAutoSnapshot`; cheap to call on every save.
+      maybeAutoSnapshot(snapshot, { now: now() });
     },
     onError: (error) => {
       publish({ errorMessage: error instanceof Error ? error.message : String(error) });

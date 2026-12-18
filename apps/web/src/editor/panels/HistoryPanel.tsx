@@ -3,15 +3,33 @@ import { BookmarkPlus, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
 import { Modal } from '../../projects/Modal';
+import { formatRelativeTime } from '../../projects/format';
 import { useEditorActions } from '../actions';
 import { useEditor, useEditorStore, useNotificationStore } from '../hooks';
+import { PageThumbnail } from '../PageThumbnail';
 import {
   deleteVersion,
   listVersions,
   MAX_SAVED_VERSIONS,
+  saveSafetyVersion,
   saveVersion,
   type SavedVersion,
+  type VersionSource,
 } from '../versions';
+
+const SOURCE_LABELS: Record<VersionSource, string> = {
+  manual: 'Named',
+  auto: 'Auto',
+  'restore-safety': 'Backup',
+};
+
+function VersionSourceBadge({ source }: { source: VersionSource }) {
+  return (
+    <span className="shrink-0 rounded-md border border-border bg-background px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+      {SOURCE_LABELS[source]}
+    </span>
+  );
+}
 
 function formatTime(iso: string): string {
   const date = new Date(iso);
@@ -60,7 +78,7 @@ export function HistoryPanel({ onClose }: { onClose: () => void }) {
       setError(
         name.trim().length === 0
           ? 'Give this version a name first.'
-          : `This browser already holds ${MAX_SAVED_VERSIONS} versions for this design. Delete one to save another.`,
+          : `You already keep ${MAX_SAVED_VERSIONS} named versions for this design. Delete one to save another.`,
       );
       return;
     }
@@ -71,10 +89,13 @@ export function HistoryPanel({ onClose }: { onClose: () => void }) {
   };
 
   const handleRestore = (version: SavedVersion) => {
+    // The state being replaced is kept as a durable backup on top of the undo step.
+    saveSafetyVersion(document, `restoring "${version.name}"`);
     actions.restoreVersion(version.document);
+    setVersions(listVersions(document.id));
     notify(
       'Version restored',
-      `"${version.name}" is back on screen. Undo returns to where you were.`,
+      `"${version.name}" is back on screen. Your previous state is kept as a backup, and Undo works too.`,
     );
   };
 
@@ -139,14 +160,27 @@ export function HistoryPanel({ onClose }: { onClose: () => void }) {
             {versions.map((version) => (
               <li
                 key={version.id}
-                className="flex items-center gap-2 rounded-xl border border-border bg-muted/40 px-3 py-2"
+                className="flex items-center gap-3 rounded-xl border border-border bg-muted/40 px-3 py-2"
               >
+                <span className="hidden size-14 shrink-0 overflow-hidden rounded-md border border-border bg-background sm:block">
+                  <PageThumbnail
+                    document={version.document}
+                    pageId={version.document.pages[0]?.id ?? ''}
+                    targetWidth={56}
+                  />
+                </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-medium" title={version.name}>
-                    {version.name}
+                  <span className="flex items-center gap-1.5">
+                    <span className="block min-w-0 flex-1 truncate text-sm font-medium" title={version.name}>
+                      {version.name}
+                    </span>
+                    <VersionSourceBadge source={version.source} />
                   </span>
-                  <span className="block text-[11px] text-muted-foreground">
-                    {formatTime(version.createdAt)}
+                  <span
+                    className="block text-[11px] text-muted-foreground"
+                    title={formatTime(version.createdAt)}
+                  >
+                    {formatRelativeTime(version.createdAt)}
                   </span>
                 </span>
                 <Button

@@ -6,16 +6,30 @@ import { generateId, validateDocument, type DesignDocument } from '@opencanvas/d
  * account — and without touching the document schema. Restoring one goes through the normal
  * `document.replace` command, so it is itself one undo step.
  */
+export type VersionSource = 'manual' | 'auto' | 'restore-safety';
+
 export interface SavedVersion {
   id: string;
   name: string;
   /** ISO timestamp of when the snapshot was taken. */
   createdAt: string;
+  /**
+   * `manual` = named by the user (kept until deleted), `auto` = throttled background
+   * snapshot (newest few kept), `restore-safety` = backup taken right before a restore.
+   */
+  source: VersionSource;
   document: DesignDocument;
 }
 
 const KEY_PREFIX = 'opencanvas:versions:';
+/** Named versions are never auto-pruned; this is the save-time cap the user can act on. */
 export const MAX_SAVED_VERSIONS = 20;
+/** Auto snapshots keep a rolling window: the newest few, on a slow cadence. */
+export const MAX_AUTO_VERSIONS = 10;
+/** Restore-safety backups only need to cover the most recent restores. */
+export const MAX_SAFETY_VERSIONS = 3;
+export const AUTO_SNAPSHOT_MIN_INTERVAL_MS = 10 * 60 * 1000;
+export const AUTO_SNAPSHOT_NAME = 'Auto-saved';
 export const MAX_VERSION_NAME_LENGTH = 60;
 
 function storageKey(documentId: string): string {
@@ -36,6 +50,7 @@ function sanitizeVersion(candidate: unknown, documentId: string): SavedVersion |
     id?: unknown;
     name?: unknown;
     createdAt?: unknown;
+    source?: unknown;
     document?: unknown;
   };
   if (typeof record.id !== 'string' || record.id.length === 0) return null;
@@ -45,12 +60,34 @@ function sanitizeVersion(candidate: unknown, documentId: string): SavedVersion |
   }
   const parsed = validateDocument(record.document);
   if (!parsed.ok || parsed.value.id !== documentId) return null;
+  const source: VersionSource =
+    record.source === 'auto' || record.source === 'restore-safety' ? record.source : 'manual';
   return {
     id: record.id,
     name: record.name.trim().slice(0, MAX_VERSION_NAME_LENGTH),
     createdAt: record.createdAt,
+    source,
     document: parsed.value,
   };
+}
+
+/** Newest-first window: named versions are kept, auto and safety versions roll over. */
+function pruneVersions(versions: SavedVersion[]): SavedVersion[] {
+  const kept: SavedVersion[] = [];
+  let auto = 0;
+  let safety = 0;
+  for (const version of versions) {
+    if (version.source === 'auto') {
+      auto += 1;
+      if (auto > MAX_AUTO_VERSIONS) continue;
+    }
+    if (version.source === 'restore-safety') {
+      safety += 1;
+      if (safety > MAX_SAFETY_VERSIONS) continue;
+    }
+    kept.push(version);
+  }
+  return kept;
 }
 
 /** The saved versions for one design, newest first. Corrupt entries are dropped. */
@@ -67,7 +104,9 @@ export function listVersions(
     return parsed
       .map((entry) => sanitizeVersion(entry, documentId))
       .filter((entry): entry is SavedVersion => entry !== null)
-      .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+      // Ties keep insertion order (the list is persisted newest-first) so same-millisecond
+      // saves stay deterministic.
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   } catch {
     return [];
   }
@@ -96,14 +135,70 @@ export function saveVersion(
   const trimmed = name.trim().slice(0, MAX_VERSION_NAME_LENGTH);
   if (trimmed.length === 0) return null;
   const existing = listVersions(document.id, storage);
-  if (existing.length >= MAX_SAVED_VERSIONS) return null;
+  const named = existing.filter((version) => version.source === 'manual').length;
+  if (named >= MAX_SAVED_VERSIONS) return null;
   const version: SavedVersion = {
     id: generateId('version'),
     name: trimmed,
     createdAt: new Date().toISOString(),
+    source: 'manual',
     document,
   };
   if (!persist(document.id, [version, ...existing], storage)) return null;
+  return version;
+}
+
+/**
+ * Best-effort background snapshot, at most one per `AUTO_SNAPSHOT_MIN_INTERVAL_MS` per design.
+ * Failing silently is acceptable here: it is a bonus layer on top of autosave and named
+ * versions, and a quota-full browser simply keeps fewer snapshots.
+ */
+export function maybeAutoSnapshot(
+  document: DesignDocument,
+  options: { now?: Date; storage?: Storage | null } = {},
+): SavedVersion | null {
+  const storage = options.storage === undefined ? defaultStorage() : options.storage;
+  const now = options.now ?? new Date();
+  const existing = listVersions(document.id, storage);
+  const latestAuto = existing.find((version) => version.source === 'auto');
+  if (
+    latestAuto &&
+    now.getTime() - Date.parse(latestAuto.createdAt) < AUTO_SNAPSHOT_MIN_INTERVAL_MS
+  ) {
+    return null;
+  }
+  const version: SavedVersion = {
+    id: generateId('version'),
+    name: AUTO_SNAPSHOT_NAME,
+    createdAt: now.toISOString(),
+    source: 'auto',
+    document,
+  };
+  if (!persist(document.id, pruneVersions([version, ...existing]), storage)) return null;
+  return version;
+}
+
+/**
+ * Durable backup taken right before a restore replaces the working document, so the state
+ * being left behind survives even after the undo history is gone (e.g. after a reload).
+ */
+export function saveSafetyVersion(
+  document: DesignDocument,
+  label: string,
+  storage: Storage | null = defaultStorage(),
+): SavedVersion | null {
+  const name = `Before ${label}`.trim().slice(0, MAX_VERSION_NAME_LENGTH);
+  if (name.length === 0) return null;
+  const version: SavedVersion = {
+    id: generateId('version'),
+    name,
+    createdAt: new Date().toISOString(),
+    source: 'restore-safety',
+    document,
+  };
+  if (!persist(document.id, pruneVersions([version, ...listVersions(document.id, storage)]), storage)) {
+    return null;
+  }
   return version;
 }
 
