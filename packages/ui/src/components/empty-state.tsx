@@ -28,7 +28,7 @@ export function EmptyState({
     <div
       data-slot="empty-state"
       className={cn(
-        'rounded-2xl border border-dashed border-border bg-panel px-5 py-8',
+        'rounded-xl border border-dashed border-border bg-panel px-5 py-8',
         layout === 'centered'
           ? 'flex flex-col items-center text-center'
           : 'flex flex-col items-center text-center sm:flex-row sm:text-left',
@@ -38,7 +38,7 @@ export function EmptyState({
       {icon ? (
         <span
           aria-hidden="true"
-          className="grid size-12 shrink-0 place-items-center rounded-2xl bg-primary/10 text-primary [&_svg]:size-5"
+          className="grid size-12 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary [&_svg]:size-5"
         >
           {icon}
         </span>
@@ -50,7 +50,7 @@ export function EmptyState({
           layout === 'split' ? (icon ? 'mt-3 sm:mt-0 sm:ml-4' : 'mt-3 sm:mt-0') : null,
         )}
       >
-        <Title className="font-semibold text-foreground">{title}</Title>
+        <Title className="font-display text-foreground">{title}</Title>
         {description ? (
           <p
             className={cn(

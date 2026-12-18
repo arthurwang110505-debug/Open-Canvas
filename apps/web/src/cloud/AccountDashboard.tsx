@@ -44,7 +44,7 @@ function StatCard({ icon, label, value }: { icon: ReactNode; label: string; valu
       <span className="grid size-9 place-items-center rounded-xl bg-primary/10 text-primary">
         {icon}
       </span>
-      <p className="mt-3 text-2xl font-semibold tracking-tight">{value}</p>
+      <p className="mt-3 font-display text-2xl leading-tight tracking-tight">{value}</p>
       <p className="mt-1 text-sm text-muted-foreground">{label}</p>
     </div>
   );
@@ -127,7 +127,7 @@ export function AccountDashboard({ createServices, local }: AccountDashboardProp
               <UserRound className="size-5" />
             </span>
             <div>
-              <h1 className="text-lg font-semibold tracking-tight">Your account</h1>
+              <h1 className="font-display text-lg tracking-tight">Your account</h1>
               <p className="text-xs text-muted-foreground">
                 {cloud.phase === 'signed-in' ? CLOUD_SYNC_NOTE : CLOUD_SYNC_SIGNIN_NOTE}
               </p>
@@ -155,7 +155,7 @@ export function AccountDashboard({ createServices, local }: AccountDashboardProp
         ) : null}
 
         {cloud.phase === 'unconfigured' ? (
-          <section className="rounded-2xl border border-border bg-panel p-6 shadow-card">
+          <section className="rounded-xl border border-border bg-panel p-6">
             <h2 className="text-base font-semibold tracking-tight">Cloud sync is not available yet</h2>
             <p className="mt-1 text-sm text-muted-foreground">
               This deployment has not connected a cloud. You can design, export and present
@@ -169,7 +169,7 @@ export function AccountDashboard({ createServices, local }: AccountDashboardProp
         ) : null}
 
         {cloud.phase === 'signed-out' ? (
-          <section className="rounded-2xl border border-border bg-panel p-6 shadow-card">
+          <section className="rounded-xl border border-border bg-panel p-6">
             <h2 className="text-base font-semibold tracking-tight">Sign in</h2>
             <p className="mt-1 text-sm text-muted-foreground">{CLOUD_SYNC_NOTE}</p>
             <div className="mt-4">
@@ -185,7 +185,7 @@ export function AccountDashboard({ createServices, local }: AccountDashboardProp
 
         {cloud.phase === 'signed-in' ? (
           <>
-            <section className="flex items-center gap-4 rounded-2xl border border-border bg-panel p-6 shadow-card">
+            <section className="flex items-center gap-4 rounded-xl border border-border bg-panel p-6">
               <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-primary text-lg font-semibold text-primary-foreground">
                 {(cloud.account ?? '?').slice(0, 1).toUpperCase()}
               </span>
@@ -222,7 +222,7 @@ export function AccountDashboard({ createServices, local }: AccountDashboardProp
               />
             </section>
 
-            <section className="rounded-2xl border border-border bg-panel p-6 shadow-card">
+            <section className="rounded-xl border border-border bg-panel p-6">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h2 className="text-base font-semibold tracking-tight">Cloud sync</h2>
@@ -246,7 +246,7 @@ export function AccountDashboard({ createServices, local }: AccountDashboardProp
               ) : null}
             </section>
 
-            <section className="flex flex-wrap items-center gap-2 rounded-2xl border border-border bg-panel p-6 shadow-card">
+            <section className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-panel p-6">
               <Button onClick={() => navigate({ name: 'dashboard' })}>
                 <Sparkles className="size-4" />
                 Open the editor
