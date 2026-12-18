@@ -5,6 +5,7 @@ import { Suspense, lazy, useContext, useEffect, useMemo, useRef, type ReactNode 
 import { CloudSyncProvider } from './cloud/CloudSyncProvider';
 import { createLocalStorageSyncStateStore, syncProjectStores } from './cloud/syncEngine';
 import { syncVersionArchive, VersionArchiveSyncState } from './cloud/versionArchive';
+import { syncOrgMetadata } from './cloud/orgSync';
 import { refreshShare } from './share/publish';
 import { describeCloudError } from './cloud/types';
 import { listVersions } from './editor/versions';
@@ -113,6 +114,15 @@ function CloudSyncRuntime({ children }: { children: ReactNode }) {
         }
       } catch {
         // The archive is a bonus layer on top of project sync; skip quietly this pass.
+      }
+      // Best-effort organization metadata sync (stars, folders, trash) across devices.
+      try {
+        await syncOrgMetadata({
+          organization: projects.organization,
+          cloudMeta: services.orgMeta,
+        });
+      } catch {
+        // Bonus layer as well; the next pass retries.
       }
       // Best-effort live mirror of published view links: viewers see the latest saved design.
       try {

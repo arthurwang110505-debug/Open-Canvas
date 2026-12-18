@@ -93,6 +93,20 @@ export class DexieProjectOrganizationStore implements ProjectOrganizationStore {
     }
   }
 
+  async applySnapshot(
+    snapshot: ProjectOrganizationSnapshot,
+  ): Promise<Result<void, ProjectOrganizationError>> {
+    try {
+      return await this.db.transaction('rw', this.projects, this.folders, async () => {
+        for (const record of snapshot.projects) await this.saveOrRemoveProject({ ...record });
+        for (const folder of snapshot.folders) await this.folders.put({ ...folder });
+        return ok(undefined);
+      });
+    } catch (cause) {
+      return err(failure(cause));
+    }
+  }
+
   async setStarred(
     projectId: string,
     starred: boolean,

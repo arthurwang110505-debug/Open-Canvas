@@ -11,6 +11,9 @@ import {
   SharedProjectStore,
   projectStoreError,
   type AssetBlobStore,
+  type ProjectFolder,
+  type ProjectOrganization,
+  type ProjectOrganizationSnapshot,
   type ProjectStore,
   type ProjectStoreError,
   type StoredProject,
@@ -22,6 +25,7 @@ import type * as FirestoreModule from 'firebase/firestore';
 import type { Firestore } from 'firebase/firestore';
 import { ownerFirebaseConfig } from './ownerConfig';
 import { cloudError, type CloudAuth, type CloudErrorCode, type CloudError, type CloudServices, type CloudUser, type FirebaseConfig } from './types';
+import type { OrgMetaStore } from './orgSync';
 import type { CloudVersionMeta, VersionArchive } from './versionArchive';
 import type {
   PublicShareDraft,
@@ -364,6 +368,76 @@ function base64ToBlob(base64: string, mime: string, expectedBytes: number): Blob
     return new Blob([bytes], { type: mime });
   } catch {
     return undefined;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Organization metadata (stars, folders, trash at users/{uid}/org)    */
+/* ------------------------------------------------------------------ */
+
+function parseOrgRecord(value: unknown): ProjectOrganization | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const record = value as Record<string, unknown>;
+  if (typeof record['projectId'] !== 'string' || typeof record['updatedAt'] !== 'string') {
+    return null;
+  }
+  return {
+    projectId: record['projectId'],
+    starred: record['starred'] === true,
+    folderId: typeof record['folderId'] === 'string' ? record['folderId'] : null,
+    deletedAt: typeof record['deletedAt'] === 'string' ? record['deletedAt'] : null,
+    updatedAt: record['updatedAt'],
+  };
+}
+
+function parseOrgFolder(value: unknown): ProjectFolder | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const folder = value as Record<string, unknown>;
+  if (
+    typeof folder['id'] !== 'string' ||
+    typeof folder['name'] !== 'string' ||
+    typeof folder['createdAt'] !== 'string' ||
+    typeof folder['updatedAt'] !== 'string'
+  ) {
+    return null;
+  }
+  return {
+    id: folder['id'],
+    name: folder['name'],
+    createdAt: folder['createdAt'],
+    updatedAt: folder['updatedAt'],
+  };
+}
+
+/** One document per account holding the merged organization snapshot. */
+export class FirestoreOrgMetaStore implements OrgMetaStore {
+  constructor(
+    private readonly docs: FirestoreDocs,
+    private readonly uid: () => string,
+  ) {}
+
+  private metaPath(): string[] {
+    return ['users', this.uid(), 'org', 'meta'];
+  }
+
+  async get(): Promise<ProjectOrganizationSnapshot | null> {
+    const data = await this.docs.get(this.metaPath());
+    if (!data) return null;
+    const projects = Array.isArray(data['projects'])
+      ? data['projects'].map(parseOrgRecord).filter((r): r is ProjectOrganization => r !== null)
+      : [];
+    const folders = Array.isArray(data['folders'])
+      ? data['folders'].map(parseOrgFolder).filter((f): f is ProjectFolder => f !== null)
+      : [];
+    return { projects, folders };
+  }
+
+  async put(snapshot: ProjectOrganizationSnapshot): Promise<void> {
+    await this.docs.set(this.metaPath(), {
+      projects: snapshot.projects,
+      folders: snapshot.folders,
+      updatedAt: new Date().toISOString(),
+    });
   }
 }
 
@@ -758,6 +832,7 @@ export async function createFirebaseCloudServices(
       projects: createFirebaseProjectStore(deps),
       versions: new FirestoreVersionArchive(deps.docs, deps.uid),
       publicShares: new FirestorePublicShareStore(deps.docs, deps.uid),
+      orgMeta: new FirestoreOrgMetaStore(deps.docs, deps.uid),
     });
   } catch (cause) {
     return err(

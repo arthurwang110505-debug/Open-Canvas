@@ -38,6 +38,11 @@ export interface ProjectOrganizationError {
 export interface ProjectOrganizationStore {
   /** Returns all local organization metadata; missing projects are treated as unstarred/unfiled. */
   load(): Promise<Result<ProjectOrganizationSnapshot, ProjectOrganizationError>>;
+  /**
+   * Writes merged records verbatim (keeping their timestamps) — the sync layer's way to
+   * apply a cross-device merge without the `now()` stamping the mutation APIs do.
+   */
+  applySnapshot(snapshot: ProjectOrganizationSnapshot): Promise<Result<void, ProjectOrganizationError>>;
   setStarred(
     projectId: string,
     starred: boolean,
@@ -134,6 +139,14 @@ export class MemoryProjectOrganizationStore implements ProjectOrganizationStore 
           .sort((a, b) => a.name.localeCompare(b.name)),
       }),
     );
+  }
+
+  applySnapshot(
+    snapshot: ProjectOrganizationSnapshot,
+  ): Promise<Result<void, ProjectOrganizationError>> {
+    for (const record of snapshot.projects) this.saveOrRemoveProject({ ...record });
+    for (const folder of snapshot.folders) this.folders.set(folder.id, { ...folder });
+    return Promise.resolve(ok(undefined));
   }
 
   setStarred(

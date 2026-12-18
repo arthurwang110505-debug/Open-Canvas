@@ -1,6 +1,7 @@
 import type { Result } from '@opencanvas/document';
 import type { ProjectStore } from '@opencanvas/storage';
 
+import type { OrgMetaStore } from './orgSync';
 import type { PublicShareStore } from '../share/publish';
 import type { VersionArchive } from './versionArchive';
 
@@ -72,6 +73,7 @@ export interface CloudServices {
   projects: ProjectStore;
   versions: VersionArchive;
   publicShares: PublicShareStore;
+  orgMeta: OrgMetaStore;
 }
 
 /** The Firebase web app configuration the user pastes from their own project settings. */
