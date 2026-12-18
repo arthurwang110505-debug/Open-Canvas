@@ -1,13 +1,19 @@
 import { Button, TooltipProvider } from '@opencanvas/ui';
 import { LoaderCircle } from 'lucide-react';
-import { Suspense, lazy, useEffect } from 'react';
+import { Suspense, lazy, useContext, useEffect, useMemo, useRef, type ReactNode } from 'react';
 
+import { CloudSyncProvider } from './cloud/CloudSyncProvider';
+import { createLocalStorageSyncStateStore, syncProjectStores } from './cloud/syncEngine';
+import { describeCloudError } from './cloud/types';
+import { useAutoSync } from './cloud/useAutoSync';
+import { useCloudConnection } from './cloud/useCloudConnection';
 import { loadCustomFonts } from './fonts/customFonts';
 import { useThemeEffect } from './useAppTheme';
 import { Dashboard } from './projects/Dashboard';
 import type { ProjectsServices } from './projects/ProjectsContext';
 import { ProjectsProvider } from './projects/ProjectsProvider';
 import { navigate, useRoute } from './router';
+import { ProjectsContext } from './projects/ProjectsContext';
 
 // The editor (canvas engine, panels, export pipeline) and the share viewer are split out of
 // the entry bundle: the dashboard is the default route and should not pay for them in parse
@@ -57,6 +63,40 @@ function UnknownRoute({ path }: { path: string }) {
       </div>
     </div>
   );
+}
+
+/**
+ * One app-level cloud connection and one auto-sync loop for the whole app, so the editor
+ * save status, the sidebar and the sync surfaces all agree. Only app routes connect — the
+ * landing page and the share viewer never pull in the Firebase bundle. Auto-sync runs
+ * when a cloud is configured and the user is signed in: a debounced pass after every
+ * local save, periodic passes, and passes on focus or network recovery.
+ */
+function CloudSyncRuntime({ children }: { children: ReactNode }) {
+  const route = useRoute();
+  const projects = useContext(ProjectsContext);
+  const enabled =
+    route.name === 'dashboard' || route.name === 'editor' || route.name === 'account';
+  const cloud = useCloudConnection(undefined, { enabled });
+  const stateRef = useRef(createLocalStorageSyncStateStore());
+  const sync = useAutoSync({
+    enabled: enabled && cloud.phase === 'signed-in',
+    runSync: async () => {
+      const services = cloud.services;
+      if (!services || !projects) return;
+      const result = await syncProjectStores({
+        local: projects.store,
+        cloud: services.projects,
+        state: stateRef.current,
+      });
+      if (!result.ok) throw new Error(describeCloudError(result.error));
+    },
+  });
+  const value = useMemo(
+    () => ({ phase: cloud.phase, account: cloud.account, sync }),
+    [cloud.phase, cloud.account, sync],
+  );
+  return <CloudSyncProvider value={value}>{children}</CloudSyncProvider>;
 }
 
 function Routes() {
@@ -120,7 +160,9 @@ export function App({ projects }: AppProps = {}) {
   return (
     <TooltipProvider>
       <ProjectsProvider services={projects}>
-        <Routes />
+        <CloudSyncRuntime>
+          <Routes />
+        </CloudSyncRuntime>
       </ProjectsProvider>
     </TooltipProvider>
   );

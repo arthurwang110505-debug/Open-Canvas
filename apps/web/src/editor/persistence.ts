@@ -1,4 +1,5 @@
 import type { DesignDocument } from '@opencanvas/document';
+import { notifyLocalChange } from '../cloud/syncSignals';
 import type { EditorStore } from '@opencanvas/editor-core';
 import { Autosaver, DEFAULT_AUTOSAVE_DELAY_MS } from '@opencanvas/storage';
 import { createStore, type StoreApi } from 'zustand/vanilla';
@@ -74,6 +75,7 @@ export function createPersistence(options?: PersistenceOptions): PersistenceCont
       await options.save(snapshot);
       store.getState().markSaved(snapshot);
       publish({ lastSavedAt: now().toISOString(), errorMessage: null });
+      notifyLocalChange();
     },
     onError: (error) => {
       publish({ errorMessage: error instanceof Error ? error.message : String(error) });

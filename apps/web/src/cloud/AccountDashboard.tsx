@@ -16,7 +16,7 @@ import type { Result } from '@opencanvas/document';
 import { navigate } from '../router';
 import { formatTimestamp } from '../projects/format';
 import { useProjects } from '../projects/useProjects';
-import { AuthForm, CLOUD_SYNC_NOTE } from './AuthForm';
+import { AuthForm, CLOUD_SYNC_NOTE, CLOUD_SYNC_SIGNIN_NOTE } from './AuthForm';
 import {
   createLocalStorageSyncStateStore,
   syncProjectStores,
@@ -129,9 +129,7 @@ export function AccountDashboard({ createServices, local }: AccountDashboardProp
             <div>
               <h1 className="text-lg font-semibold tracking-tight">Your account</h1>
               <p className="text-xs text-muted-foreground">
-                {cloud.phase === 'signed-in'
-                  ? CLOUD_SYNC_NOTE
-                  : 'Sign in to turn on cloud sync for your designs.'}
+                {cloud.phase === 'signed-in' ? CLOUD_SYNC_NOTE : CLOUD_SYNC_SIGNIN_NOTE}
               </p>
             </div>
           </div>

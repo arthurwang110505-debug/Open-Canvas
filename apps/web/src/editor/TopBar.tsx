@@ -32,6 +32,7 @@ import {
 import { useState, type KeyboardEvent } from 'react';
 
 import { useEditorActions } from './actions';
+import { CloudSaveStatus } from '../cloud/SyncStatus';
 import { ExportControls } from './ExportControls';
 import { HistoryPanel } from './panels/HistoryPanel';
 import { useCanvasController, useEditor, usePersistenceState, useSnappingEnabled } from './hooks';
@@ -181,24 +182,27 @@ function SaveStatus() {
         ? CloudOff
         : CloudCheck;
   return (
-    <div className="flex shrink-0 items-center gap-1.5" title={title}>
-      <span
-        role="status"
-        aria-live="polite"
-        aria-label={label}
-        className={`flex items-center gap-1.5 text-xs ${status === 'error' ? 'text-destructive' : 'text-muted-foreground'}`}
-      >
-        <Icon
-          aria-hidden="true"
-          className={`size-4 ${status === 'saving' ? 'animate-spin' : ''}`}
-        />
-        <span className="hidden min-[1400px]:inline">{label}</span>
-      </span>
-      {status === 'error' ? (
-        <Button variant="outline" size="sm" aria-label="Save now" onClick={() => void saveNow()}>
-          Retry
-        </Button>
-      ) : null}
+    <div className="flex shrink-0 items-center gap-2.5">
+      <div className="flex items-center gap-1.5" title={title}>
+        <span
+          role="status"
+          aria-live="polite"
+          aria-label={label}
+          className={`flex items-center gap-1.5 text-xs ${status === 'error' ? 'text-destructive' : 'text-muted-foreground'}`}
+        >
+          <Icon
+            aria-hidden="true"
+            className={`size-4 ${status === 'saving' ? 'animate-spin' : ''}`}
+          />
+          <span className="hidden min-[1400px]:inline">{label}</span>
+        </span>
+        {status === 'error' ? (
+          <Button variant="outline" size="sm" aria-label="Save now" onClick={() => void saveNow()}>
+            Retry
+          </Button>
+        ) : null}
+      </div>
+      <CloudSaveStatus />
     </div>
   );
 }

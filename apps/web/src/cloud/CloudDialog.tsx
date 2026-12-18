@@ -1,10 +1,10 @@
 import { Button } from '@opencanvas/ui';
 import { Cloud, CloudOff, LogOut, RefreshCw } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import type { ProjectStore } from '@opencanvas/storage';
 import type { Result } from '@opencanvas/document';
-import { AuthForm, CLOUD_SYNC_NOTE } from './AuthForm';
+import { AuthForm, CLOUD_SYNC_NOTE, CLOUD_SYNC_SIGNIN_NOTE } from './AuthForm';
 import { navigate } from '../router';
 import {
   createLocalStorageSyncStateStore,
@@ -38,6 +38,15 @@ export function CloudDialog({ local, onClose, onSynced, createServices }: CloudD
 
   const busy = cloud.busy || syncing;
 
+  // A sign-in made through this dialog closes it: the user is where they wanted to be.
+  const submittedRef = useRef(false);
+  useEffect(() => {
+    if (submittedRef.current && cloud.phase === 'signed-in') {
+      submittedRef.current = false;
+      onClose();
+    }
+  }, [cloud.phase, onClose]);
+
   const runSync = async () => {
     const services = cloud.services;
     if (!services) return;
@@ -68,10 +77,11 @@ export function CloudDialog({ local, onClose, onSynced, createServices }: CloudD
             {cloud.phase === 'signed-in' ? <Cloud className="size-4" /> : <CloudOff className="size-4" />}
           </span>
           <h2 id="cloud-dialog-title" className="mt-2 text-lg font-semibold">
-            Cloud sync with Firebase
+            {cloud.phase === 'signed-out' ? 'Sign in to enable cloud sync' : 'Cloud sync'}
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            {CLOUD_SYNC_NOTE} Starred flags, folders and trash stay on this device.
+            {cloud.phase === 'signed-out' ? CLOUD_SYNC_SIGNIN_NOTE : CLOUD_SYNC_NOTE} Starred
+            flags, folders and trash stay on this device.
           </p>
         </div>
       </header>
@@ -98,9 +108,18 @@ export function CloudDialog({ local, onClose, onSynced, createServices }: CloudD
         {cloud.phase === 'signed-out' ? (
           <AuthForm
             busy={busy}
-            onSignIn={cloud.signIn}
-            onSignUp={cloud.signUp}
-            onGoogle={cloud.signInWithGoogle}
+            onSignIn={(email, password) => {
+              submittedRef.current = true;
+              cloud.signIn(email, password);
+            }}
+            onSignUp={(email, password) => {
+              submittedRef.current = true;
+              cloud.signUp(email, password);
+            }}
+            onGoogle={() => {
+              submittedRef.current = true;
+              cloud.signInWithGoogle();
+            }}
           />
         ) : null}
 

@@ -40,6 +40,11 @@ describe('mapAuthError', () => {
     expect(mapped.message).toContain('email and password');
   });
 
+  it('explains unauthorized domains actionably', () => {
+    const mapped = mapAuthError({ code: 'auth/unauthorized-domain' });
+    expect(mapped.message).toContain('Authorized domains');
+  });
+
   it('falls back to the underlying message', () => {
     expect(mapAuthError(new Error('boom')).message).toBe('boom');
     expect(mapAuthError('weird').message).toBe('weird');

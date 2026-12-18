@@ -67,6 +67,12 @@ const AUTH_MESSAGES: Record<string, string> = {
   'auth/weak-password': 'Use a password with at least six characters.',
   'auth/popup-closed-by-user': 'The sign-in window was closed before it finished.',
   'auth/network-request-failed': 'The network did not reach Firebase. Try again.',
+  'auth/unauthorized-domain':
+    "This site's domain is not authorized for sign-in. The operator needs to add it under Firebase \u2192 Authentication \u2192 Settings \u2192 Authorized domains.",
+  'auth/operation-not-allowed': 'That sign-in method is not enabled for this Firebase project.',
+  'auth/account-exists-with-different-credential':
+    'An account already exists for that email with a different sign-in method.',
+  'auth/too-many-requests': 'Too many attempts. Wait a moment and try again.',
 };
 
 export function mapAuthError(cause: unknown): { code: CloudErrorCode; message: string } {

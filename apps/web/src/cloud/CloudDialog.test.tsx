@@ -173,6 +173,30 @@ describe('CloudDialog', () => {
     });
   });
 
+  it('shows sign-in messaging while signed out and closes after signing in', async () => {
+    const user = userEvent.setup();
+    const cloud = fakeCloud(null);
+    const onClose = vi.fn();
+    render(
+      <CloudDialog
+        local={createMemoryProjectStore()}
+        onClose={onClose}
+        createServices={servicesFactory(ok(cloud.services))}
+      />,
+    );
+
+    const emailField = await screen.findByLabelText('Email');
+    expect(screen.getByText('Sign in to enable cloud sync')).toBeTruthy();
+    expect(screen.getByText(/Sign in to turn on cloud sync/)).toBeTruthy();
+    await user.type(emailField, 'me@example.com');
+    await user.type(screen.getByLabelText('Password'), 'secret123');
+    await user.click(screen.getByRole('button', { name: 'Sign in' }));
+
+    await waitFor(() => {
+      expect(onClose).toHaveBeenCalled();
+    });
+  });
+
   it('shows an honest unconfigured state without a deployment cloud', () => {
     vi.unstubAllEnvs();
     renderDialog();
