@@ -4,6 +4,9 @@
  * deployment is configured. Everything runs on Firestore alone, so the free Spark
  * plan is enough — no Firebase Storage (Blaze-only) and no billing account.
  */
+import { parseDocument, serializeDocument, type DesignDocument } from '@opencanvas/document';
+
+import type { SavedVersion } from '../editor/versions';
 import {
   SharedProjectStore,
   projectStoreError,
@@ -18,6 +21,7 @@ import type { Auth, User } from 'firebase/auth';
 import type * as FirestoreModule from 'firebase/firestore';
 import type { Firestore } from 'firebase/firestore';
 import { cloudError, type CloudAuth, type CloudErrorCode, type CloudError, type CloudServices, type CloudUser, type FirebaseConfig } from './types';
+import type { CloudVersionMeta, VersionArchive } from './versionArchive';
 
 /* ------------------------------------------------------------------ */
 /* Record mapping (pure — unit tested without touching Firebase)        */
@@ -199,6 +203,140 @@ export class FirestoreAssetBlobStore implements AssetBlobStore {
   async keys(): Promise<string[]> {
     const listed = await this.docs.list(['users', this.uid, 'projects', this.projectId, 'assets']);
     return listed.map((entry) => entry.id);
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Chunked Firestore version archive                                   */
+/* ------------------------------------------------------------------ */
+
+interface CloudVersionRecord extends CloudVersionMeta {
+  bytes: number;
+  mime: string;
+  chunks: number;
+}
+
+function parseVersionRecord(
+  id: string,
+  data: Record<string, unknown> | undefined,
+): CloudVersionRecord | undefined {
+  if (!data) return undefined;
+  const { name, createdAt, source, bytes, mime, chunks } = data;
+  if (typeof name !== 'string' || name.trim().length === 0) return undefined;
+  if (typeof createdAt !== 'string' || Number.isNaN(Date.parse(createdAt))) return undefined;
+  if (source !== 'manual' && source !== 'auto' && source !== 'restore-safety') return undefined;
+  const meta = parseAssetMeta({ bytes, mime, chunks });
+  if (!meta) return undefined;
+  return {
+    id,
+    name: name.trim().slice(0, 60),
+    createdAt,
+    source,
+    bytes: meta.bytes,
+    mime: meta.mime,
+    chunks: meta.chunks,
+  };
+}
+
+/**
+ * Version snapshots live in Firestore next to the project: one meta document per version
+ * plus chunk documents carrying base64 pieces of the serialized document. Same Spark-plan
+ * layout as assets — the meta document is written last and marks a complete upload.
+ *
+ * Layout (below the project document):
+ *   versions/{versionId}            → { name, createdAt, source, bytes, mime, chunks }
+ *   versions/{versionId}/chunks/{i} → { index, data }
+ */
+export class FirestoreVersionArchive implements VersionArchive {
+  constructor(
+    private readonly docs: FirestoreDocs,
+    private readonly uid: () => string,
+    private readonly chunkChars: number = ASSET_CHUNK_CHARS,
+  ) {}
+
+  private metaPath(projectId: string, versionId: string): string[] {
+    return ['users', this.uid(), 'projects', projectId, 'versions', versionId];
+  }
+
+  private chunkPath(projectId: string, versionId: string, index: number): string[] {
+    return [...this.metaPath(projectId, versionId), 'chunks', String(index)];
+  }
+
+  private versionsPath(projectId: string): string[] {
+    return ['users', this.uid(), 'projects', projectId, 'versions'];
+  }
+
+  async list(projectId: string): Promise<CloudVersionMeta[]> {
+    const listed = await this.docs.list(this.versionsPath(projectId));
+    return listed
+      .map((entry) => parseVersionRecord(entry.id, entry.data))
+      .filter((entry): entry is CloudVersionRecord => entry !== undefined)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .map((entry) => ({
+        id: entry.id,
+        name: entry.name,
+        createdAt: entry.createdAt,
+        source: entry.source,
+      }));
+  }
+
+  async upload(projectId: string, version: SavedVersion): Promise<void> {
+    const json = serializeDocument(version.document);
+    const blob = new Blob([json], { type: 'application/json' });
+    const base64 = await blobToBase64(blob);
+    const pieces: string[] = [];
+    for (let i = 0; i < base64.length; i += this.chunkChars) {
+      pieces.push(base64.slice(i, i + this.chunkChars));
+    }
+    for (let index = 0; index < pieces.length; index += 1) {
+      await this.docs.set(this.chunkPath(projectId, version.id, index), { index, data: pieces[index]! });
+    }
+    // The meta document is the completion marker: written after the chunks.
+    await this.docs.set(this.metaPath(projectId, version.id), {
+      name: version.name,
+      createdAt: version.createdAt,
+      source: version.source,
+      bytes: blob.size,
+      mime: blob.type,
+      chunks: pieces.length,
+    });
+  }
+
+  async download(projectId: string, versionId: string): Promise<DesignDocument | null> {
+    const record = parseVersionRecord(
+      versionId,
+      await this.docs.get(this.metaPath(projectId, versionId)),
+    );
+    if (!record) return null;
+    const parts = await Promise.all(
+      Array.from({ length: record.chunks }, (_unused, index) =>
+        this.docs.get(this.chunkPath(projectId, versionId, index)),
+      ),
+    );
+    let base64 = '';
+    for (const part of parts) {
+      const data = part?.['data'];
+      if (typeof data !== 'string') return null; // partial upload: treat as missing
+      base64 += data;
+    }
+    const blob = base64ToBlob(base64, record.mime, record.bytes);
+    if (!blob) return null;
+    const parsed = parseDocument(await blob.text());
+    if (!parsed.ok || parsed.value.document.id !== projectId) return null;
+    return parsed.value.document;
+  }
+
+  async remove(projectId: string, versionId: string): Promise<void> {
+    const record = parseVersionRecord(
+      versionId,
+      await this.docs.get(this.metaPath(projectId, versionId)),
+    );
+    if (record) {
+      for (let index = 0; index < record.chunks; index += 1) {
+        await this.docs.delete(this.chunkPath(projectId, versionId, index));
+      }
+    }
+    await this.docs.delete(this.metaPath(projectId, versionId));
   }
 }
 
@@ -412,6 +550,7 @@ export async function createFirebaseCloudServices(
     return ok({
       auth: new FirebaseCloudAuth(auth, authApi),
       projects: createFirebaseProjectStore(deps),
+      versions: new FirestoreVersionArchive(deps.docs, deps.uid),
     });
   } catch (cause) {
     return err(

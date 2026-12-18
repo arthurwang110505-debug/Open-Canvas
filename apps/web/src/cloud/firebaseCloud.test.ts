@@ -1,12 +1,18 @@
 import { describe, expect, it } from 'vitest';
+
+const fixedDate = new Date('2026-12-01T09:00:00.000Z');
 import {
   FirestoreAssetBlobStore,
+  FirestoreVersionArchive,
   fromFirestoreRecord,
   mapAuthError,
   toFirestoreRecord,
   type FirestoreDocs,
 } from './firebaseCloud';
 import type { StoredProject } from '@opencanvas/storage';
+import { createBlankDocument } from '@opencanvas/document';
+
+import type { SavedVersion } from '../editor/versions';
 
 describe('Firestore record mapping', () => {
   const record: StoredProject = {
@@ -184,5 +190,62 @@ describe('FirestoreAssetBlobStore (chunked)', () => {
     expect(got).toBeDefined();
     expect(got!.size).toBe(0);
     expect(got!.type).toBe('image/png');
+  });
+});
+
+describe('FirestoreVersionArchive (chunked)', () => {
+  const doc = createBlankDocument({ id: 'p1', name: 'Archive', now: fixedDate });
+
+  it('round-trips a version through meta + chunks and lists newest first', async () => {
+    const { docs, store } = memoryDocs();
+    const archive = new FirestoreVersionArchive(docs, () => 'u1', 16); // tiny chunks on purpose
+    const older: SavedVersion = {
+      id: 'v_old',
+      name: 'Older',
+      createdAt: '2026-12-01T09:00:00.000Z',
+      source: 'auto',
+      document: doc,
+    };
+    const newer: SavedVersion = {
+      id: 'v_new',
+      name: 'Before launch',
+      createdAt: '2026-12-01T10:00:00.000Z',
+      source: 'manual',
+      document: doc,
+    };
+    await archive.upload('p1', older);
+    await archive.upload('p1', newer);
+
+    expect(store.has('users/u1/projects/p1/versions/v_new')).toBe(true);
+    expect(store.has('users/u1/projects/p1/versions/v_new/chunks/0')).toBe(true);
+    expect([...store.keys()].some((key) => key.includes('v_new/chunks/'))).toBe(true);
+
+    const listed = await archive.list('p1');
+    expect(listed.map((meta) => meta.id)).toEqual(['v_new', 'v_old']);
+    expect(listed[0]?.source).toBe('manual');
+
+    const restored = await archive.download('p1', 'v_new');
+    expect(restored?.id).toBe('p1');
+    expect(restored?.pages[0]?.id).toBe(doc.pages[0]?.id);
+
+    await archive.remove('p1', 'v_new');
+    expect((await archive.list('p1')).map((meta) => meta.id)).toEqual(['v_old']);
+    expect([...store.keys()].some((key) => key.includes('v_new'))).toBe(false);
+  });
+
+  it('returns null for missing versions and for documents of another design', async () => {
+    const { docs } = memoryDocs();
+    const archive = new FirestoreVersionArchive(docs, () => 'u1');
+    expect(await archive.download('p1', 'nope')).toBeNull();
+
+    const foreign = createBlankDocument({ id: 'p_other', name: 'X', now: fixedDate });
+    await archive.upload('p1', {
+      id: 'v_bad',
+      name: 'Mismatched',
+      createdAt: '2026-12-01T10:00:00.000Z',
+      source: 'manual',
+      document: foreign,
+    });
+    expect(await archive.download('p1', 'v_bad')).toBeNull();
   });
 });

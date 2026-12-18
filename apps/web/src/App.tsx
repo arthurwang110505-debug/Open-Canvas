@@ -4,7 +4,9 @@ import { Suspense, lazy, useContext, useEffect, useMemo, useRef, type ReactNode 
 
 import { CloudSyncProvider } from './cloud/CloudSyncProvider';
 import { createLocalStorageSyncStateStore, syncProjectStores } from './cloud/syncEngine';
+import { syncVersionArchive, VersionArchiveSyncState } from './cloud/versionArchive';
 import { describeCloudError } from './cloud/types';
+import { listVersions } from './editor/versions';
 import { useAutoSync } from './cloud/useAutoSync';
 import { useCloudConnection } from './cloud/useCloudConnection';
 import { loadCustomFonts } from './fonts/customFonts';
@@ -79,6 +81,7 @@ function CloudSyncRuntime({ children }: { children: ReactNode }) {
     route.name === 'dashboard' || route.name === 'editor' || route.name === 'account';
   const cloud = useCloudConnection(undefined, { enabled });
   const stateRef = useRef(createLocalStorageSyncStateStore());
+  const archiveStateRef = useRef(new VersionArchiveSyncState());
   const sync = useAutoSync({
     enabled: enabled && cloud.phase === 'signed-in',
     runSync: async () => {
@@ -90,11 +93,36 @@ function CloudSyncRuntime({ children }: { children: ReactNode }) {
         state: stateRef.current,
       });
       if (!result.ok) throw new Error(describeCloudError(result.error));
+      // Best-effort version archive: failures never block project sync, the next pass retries.
+      try {
+        const summaries = await projects.store.list();
+        if (summaries.ok) {
+          for (const summary of summaries.value) {
+            const versions = listVersions(summary.id);
+            if (versions.length === 0 && archiveStateRef.current.known(summary.id).size === 0) {
+              continue;
+            }
+            await syncVersionArchive({
+              archive: services.versions,
+              projectId: summary.id,
+              versions,
+              state: archiveStateRef.current,
+            });
+          }
+        }
+      } catch {
+        // The archive is a bonus layer on top of project sync; skip quietly this pass.
+      }
     },
   });
   const value = useMemo(
-    () => ({ phase: cloud.phase, account: cloud.account, sync }),
-    [cloud.phase, cloud.account, sync],
+    () => ({
+      phase: cloud.phase,
+      account: cloud.account,
+      sync,
+      archive: cloud.services?.versions ?? null,
+    }),
+    [cloud.phase, cloud.account, cloud.services, sync],
   );
   return <CloudSyncProvider value={value}>{children}</CloudSyncProvider>;
 }

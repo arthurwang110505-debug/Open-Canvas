@@ -2,6 +2,7 @@ import { createContext, useContext } from 'react';
 
 import type { AutoSyncApi } from './useAutoSync';
 import type { CloudPhase } from './useCloudConnection';
+import type { VersionArchive } from './versionArchive';
 
 /**
  * App-level cloud state (auth phase + auto-sync status) shared with small surfaces — the
@@ -12,6 +13,8 @@ export interface CloudSyncInfo {
   phase: CloudPhase;
   account: string | null;
   sync: AutoSyncApi;
+  /** The account's version archive while signed in; null when there is no cloud. */
+  archive?: VersionArchive | null;
 }
 
 export const CloudSyncContext = createContext<CloudSyncInfo | null>(null);

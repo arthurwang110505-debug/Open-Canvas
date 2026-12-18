@@ -1,6 +1,8 @@
 import type { Result } from '@opencanvas/document';
 import type { ProjectStore } from '@opencanvas/storage';
 
+import type { VersionArchive } from './versionArchive';
+
 /**
  * The opt-in cloud layer (Milestone 5): the user connects their own Firebase project and gets
  * account-scoped backup and sync. Nothing here changes the local-first default — without a
@@ -59,13 +61,15 @@ export interface CloudAuth {
 }
 
 /**
- * Everything the app needs from a connected cloud: an account and a project store scoped to
- * that account. The project store speaks the exact same contract as the local one (documents
- * plus asset blobs), which is what lets the sync engine treat both sides identically.
+ * Everything the app needs from a connected cloud: an account, a project store scoped to
+ * that account, and the version archive. The project store speaks the exact same contract
+ * as the local one (documents plus asset blobs), which is what lets the sync engine treat
+ * both sides identically.
  */
 export interface CloudServices {
   auth: CloudAuth;
   projects: ProjectStore;
+  versions: VersionArchive;
 }
 
 /** The Firebase web app configuration the user pastes from their own project settings. */
