@@ -1,5 +1,7 @@
 # Firebase setup — run your own cloud
 
+**English** · [繁體中文](./firebase-setup.zh-TW.md)
+
 OpenCanvas is local-first: nobody needs an account to design. Cloud sync is optional and,
 in a deployment, backed by **one Firebase project that the operator owns** — end users just
 sign in and design. This guide is that operator's runbook.
