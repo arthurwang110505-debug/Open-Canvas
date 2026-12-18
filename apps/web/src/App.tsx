@@ -5,6 +5,7 @@ import { Suspense, lazy, useContext, useEffect, useMemo, useRef, type ReactNode 
 import { CloudSyncProvider } from './cloud/CloudSyncProvider';
 import { createLocalStorageSyncStateStore, syncProjectStores } from './cloud/syncEngine';
 import { syncVersionArchive, VersionArchiveSyncState } from './cloud/versionArchive';
+import { refreshShare } from './share/publish';
 import { describeCloudError } from './cloud/types';
 import { listVersions } from './editor/versions';
 import { useAutoSync } from './cloud/useAutoSync';
@@ -113,6 +114,21 @@ function CloudSyncRuntime({ children }: { children: ReactNode }) {
       } catch {
         // The archive is a bonus layer on top of project sync; skip quietly this pass.
       }
+      // Best-effort live mirror of published view links: viewers see the latest saved design.
+      try {
+        for (const meta of await services.publicShares.listOwned()) {
+          const loaded = await projects.store.load(meta.projectId);
+          if (!loaded.ok) continue; // not saved on this device; other devices may still mirror
+          await refreshShare({
+            store: services.publicShares,
+            meta,
+            document: loaded.value,
+            assets: projects.store.assetBlobStore(meta.projectId),
+          });
+        }
+      } catch {
+        // The mirror is a bonus layer too; the next pass retries.
+      }
     },
   });
   const value = useMemo(
@@ -121,6 +137,7 @@ function CloudSyncRuntime({ children }: { children: ReactNode }) {
       account: cloud.account,
       sync,
       archive: cloud.services?.versions ?? null,
+      shares: cloud.services?.publicShares ?? null,
     }),
     [cloud.phase, cloud.account, cloud.services, sync],
   );

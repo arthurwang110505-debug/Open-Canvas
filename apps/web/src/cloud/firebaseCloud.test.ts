@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 const fixedDate = new Date('2026-12-01T09:00:00.000Z');
 import {
   FirestoreAssetBlobStore,
+  FirestorePublicShareStore,
   FirestoreVersionArchive,
   fromFirestoreRecord,
   mapAuthError,
@@ -247,5 +248,44 @@ describe('FirestoreVersionArchive (chunked)', () => {
       document: foreign,
     });
     expect(await archive.download('p1', 'v_bad')).toBeNull();
+  });
+});
+
+describe('FirestorePublicShareStore (chunked)', () => {
+  it('round-trips a published snapshot with assets and cleans up on remove', async () => {
+    const { docs, store } = memoryDocs();
+    const shares = new FirestorePublicShareStore(docs, () => 'u1', 16);
+    const document = createBlankDocument({ id: 'p1', name: 'Poster', now: fixedDate });
+    const draft = {
+      shareId: 'shr_abc',
+      projectId: 'p1',
+      name: 'Poster',
+      updatedAt: '2026-12-02T09:00:00.000Z',
+      publishedAt: '2026-12-02T09:00:00.000Z',
+      mirroredAt: '2026-12-02T09:00:00.000Z',
+    };
+    await shares.put(
+      draft,
+      JSON.stringify(document),
+      new Map([['img1', new Blob(['image-bytes'], { type: 'image/png' })]]),
+    );
+
+    expect(await shares.getMeta('shr_abc')).toEqual({ ...draft, ownerUid: 'u1' });
+    const restored: unknown = JSON.parse((await shares.getDocument('shr_abc')) ?? 'null');
+    expect((restored as { id?: string }).id).toBe('p1');
+    expect(await shares.hasAsset('shr_abc', 'img1')).toBe(true);
+    expect((await shares.getAsset('shr_abc', 'img1'))?.size).toBe(11);
+    expect((await shares.listOwned()).map((meta) => meta.shareId)).toEqual(['shr_abc']);
+
+    // Anonymous readers see the same bytes through the public paths.
+    expect(store.has('public/shr_abc')).toBe(true);
+    expect(store.has('public/shr_abc/assets/img1')).toBe(true);
+
+    await shares.remove('shr_abc');
+    expect(await shares.getMeta('shr_abc')).toBeNull();
+    expect(await shares.getDocument('shr_abc')).toBeNull();
+    expect(await shares.listOwned()).toEqual([]);
+    expect([...store.keys()].some((key) => key.startsWith('public/shr_abc'))).toBe(false);
+    expect([...store.keys()].some((key) => key.includes('publicShares'))).toBe(false);
   });
 });

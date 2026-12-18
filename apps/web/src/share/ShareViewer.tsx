@@ -1,22 +1,66 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { renderPageToSvg } from '@opencanvas/export';
-import type { DesignDocument } from '@opencanvas/document';
+import type { DesignDocument, ImageAsset } from '@opencanvas/document';
+import type { AssetBlobStore } from '@opencanvas/storage';
 import { Button } from '@opencanvas/ui';
 import { ChevronLeft, ChevronRight, MonitorPlay } from 'lucide-react';
+import { resolveAssetHref } from '../editor/assets/assetHref';
 import { navigate } from '../router';
 import { loadSharedDocument } from './cloud';
+import { loadShareForViewer, publicAssetReader } from './publish';
 import { PresentMode } from './PresentMode';
+
+interface ViewerState {
+  shareId: string;
+  doc: DesignDocument | null;
+  /** Present for cloud-loaded shares: resolves image assets from the public snapshot. */
+  assets: AssetBlobStore | null;
+  /** True once the cloud fallback finished looking; drives the not-found screen. */
+  checked: boolean;
+}
 
 export function ShareViewer({ shareId }: { shareId: string }) {
   // Reading localStorage is synchronous, so the document is derived from the id during render.
-  const [loaded, setLoaded] = useState<{ shareId: string; doc: DesignDocument | null }>(() => ({
+  const [loaded, setLoaded] = useState<ViewerState>(() => ({
     shareId,
     doc: loadSharedDocument(shareId),
+    assets: null,
+    checked: false,
   }));
   if (loaded.shareId !== shareId) {
-    setLoaded({ shareId, doc: loadSharedDocument(shareId) });
+    setLoaded({ shareId, doc: loadSharedDocument(shareId), assets: null, checked: false });
   }
   const doc = loaded.shareId === shareId ? loaded.doc : null;
+
+  // Browser-only link? Fall back to the published snapshot in the owner's cloud (if any).
+  useEffect(() => {
+    if (doc || loaded.checked || loaded.shareId !== shareId) return undefined;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const { createCloudPublicShareReader } = await import('../cloud/firebaseCloud');
+        const store = await createCloudPublicShareReader();
+        const remote = store ? await loadShareForViewer(store, shareId) : null;
+        if (cancelled) return;
+        if (remote && store) {
+          setLoaded({ shareId, doc: remote, assets: publicAssetReader(store, shareId), checked: true });
+        } else {
+          setLoaded((current) => ({ ...current, checked: true }));
+        }
+      } catch {
+        if (!cancelled) setLoaded((current) => ({ ...current, checked: true }));
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [doc, loaded.checked, loaded.shareId, shareId]);
+
+  const assets = loaded.shareId === shareId ? loaded.assets : null;
+  const resolveImageHref = useMemo(
+    () => (assets ? (asset: ImageAsset) => resolveAssetHref(asset, assets) : undefined),
+    [assets],
+  );
   const [pageIdx, setPageIdx] = useState(0);
   const [rendered, setRendered] = useState<{ pageId: string; svg: string } | null>(null);
   const [present, setPresent] = useState(false);
@@ -30,13 +74,25 @@ export function ShareViewer({ shareId }: { shareId: string }) {
     void (async () => {
       // A shared link is a viewer, not a file: entrances play here the same way they do in
       // Present mode.
-      const res = await renderPageToSvg(doc, { pageId: page.id, animations: true });
+      const res = await renderPageToSvg(doc, {
+        pageId: page.id,
+        animations: true,
+        resolveImageHref,
+      });
       if (!cancelled && res.ok) setRendered({ pageId: page.id, svg: res.value });
     })();
     return () => {
       cancelled = true;
     };
-  }, [doc, page]);
+  }, [doc, page, resolveImageHref]);
+
+  if (!doc && loaded.shareId === shareId && !loaded.checked) {
+    return (
+      <div className="grid h-full place-items-center bg-workspace p-6">
+        <p className="text-sm text-muted-foreground">Looking for this link…</p>
+      </div>
+    );
+  }
 
   if (!doc) {
     return (
@@ -44,8 +100,8 @@ export function ShareViewer({ shareId }: { shareId: string }) {
         <div className="max-w-md rounded-2xl bg-panel p-8 text-center shadow-sm ring-1 ring-border">
           <h1 className="text-lg font-semibold">Share not found</h1>
           <p className="mt-2 text-sm text-muted-foreground">
-            This link may have been created in another browser. Ask the owner to create a new share
-            link or export a .opencanvas file.
+            This may be a browser-only link from another device, or its owner may have unpublished
+            it. Ask the owner for a new view link or an exported design file.
           </p>
           <Button className="mt-4 rounded-full" onClick={() => navigate({ name: 'dashboard' })}>
             Go to your designs
@@ -57,7 +113,12 @@ export function ShareViewer({ shareId }: { shareId: string }) {
 
   if (present)
     return (
-      <PresentMode document={doc} initialPageIndex={pageIdx} onClose={() => setPresent(false)} />
+      <PresentMode
+        document={doc}
+        initialPageIndex={pageIdx}
+        onClose={() => setPresent(false)}
+        resolveImageHref={resolveImageHref}
+      />
     );
 
   const total = doc.pages.length;

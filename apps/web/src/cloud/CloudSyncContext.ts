@@ -2,6 +2,7 @@ import { createContext, useContext } from 'react';
 
 import type { AutoSyncApi } from './useAutoSync';
 import type { CloudPhase } from './useCloudConnection';
+import type { PublicShareStore } from '../share/publish';
 import type { VersionArchive } from './versionArchive';
 
 /**
@@ -15,6 +16,8 @@ export interface CloudSyncInfo {
   sync: AutoSyncApi;
   /** The account's version archive while signed in; null when there is no cloud. */
   archive?: VersionArchive | null;
+  /** The account's published-view-link store while signed in; null when there is no cloud. */
+  shares?: PublicShareStore | null;
 }
 
 export const CloudSyncContext = createContext<CloudSyncInfo | null>(null);

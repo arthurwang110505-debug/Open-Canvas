@@ -1,6 +1,7 @@
 import type { Result } from '@opencanvas/document';
 import type { ProjectStore } from '@opencanvas/storage';
 
+import type { PublicShareStore } from '../share/publish';
 import type { VersionArchive } from './versionArchive';
 
 /**
@@ -70,6 +71,7 @@ export interface CloudServices {
   auth: CloudAuth;
   projects: ProjectStore;
   versions: VersionArchive;
+  publicShares: PublicShareStore;
 }
 
 /** The Firebase web app configuration the user pastes from their own project settings. */

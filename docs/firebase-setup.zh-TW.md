@@ -26,9 +26,49 @@ service cloud.firestore {
     match /users/{uid}/{document=**} {
       allow read, write: if request.auth != null && request.auth.uid == uid;
     }
+
+    // Published view links: anyone can read a share; only its owner can write or delete it.
+    // Every written document carries ownerUid, so the rules need no extra lookups (and no
+    // Blaze-only features) — this stays within the free Spark plan.
+    match /public/{shareId} {
+      allow read: if true;
+      allow create, update: if request.auth != null
+        && request.auth.uid == request.resource.data.ownerUid;
+      allow delete: if request.auth != null
+        && request.auth.uid == resource.data.ownerUid;
+      match /chunks/{chunk} {
+        allow read: if true;
+        allow create, update: if request.auth != null
+          && request.auth.uid == request.resource.data.ownerUid;
+        allow delete: if request.auth != null
+          && request.auth.uid == resource.data.ownerUid;
+      }
+      match /assets/{assetId} {
+        allow read: if true;
+        allow create, update: if request.auth != null
+          && request.auth.uid == request.resource.data.ownerUid;
+        allow delete: if request.auth != null
+          && request.auth.uid == resource.data.ownerUid;
+        match /chunks/{chunk} {
+          allow read: if true;
+          allow create, update: if request.auth != null
+            && request.auth.uid == request.resource.data.ownerUid;
+          allow delete: if request.auth != null
+            && request.auth.uid == resource.data.ownerUid;
+        }
+      }
+    }
   }
 }
 ```
+
+### 公開檢視連結
+
+登入後在分享對話框按下 **Publish view link**，應用會把唯讀快照寫入 `public/{shareId}`
+（文件與圖片皆分塊存放），並在 `users/{uid}/publicShares/{shareId}` 記一筆清單。連結是
+未列出的隨機 id——拿到連結的人可在任何裝置開啟此設計；自動同步會持續鏡像最新已儲存的
+版本，直到擁有者按下 **Unpublish**。全程只用 Firestore，不使用 Firebase Storage，
+維持在免費 Spark 方案內。
 
 ## 3. 設定部署
 

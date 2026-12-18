@@ -34,9 +34,50 @@ service cloud.firestore {
     match /users/{uid}/{document=**} {
       allow read, write: if request.auth != null && request.auth.uid == uid;
     }
+
+    // Published view links: anyone can read a share; only its owner can write or delete it.
+    // Every written document carries ownerUid, so the rules need no extra lookups (and no
+    // Blaze-only features) — this stays within the free Spark plan.
+    match /public/{shareId} {
+      allow read: if true;
+      allow create, update: if request.auth != null
+        && request.auth.uid == request.resource.data.ownerUid;
+      allow delete: if request.auth != null
+        && request.auth.uid == resource.data.ownerUid;
+      match /chunks/{chunk} {
+        allow read: if true;
+        allow create, update: if request.auth != null
+          && request.auth.uid == request.resource.data.ownerUid;
+        allow delete: if request.auth != null
+          && request.auth.uid == resource.data.ownerUid;
+      }
+      match /assets/{assetId} {
+        allow read: if true;
+        allow create, update: if request.auth != null
+          && request.auth.uid == request.resource.data.ownerUid;
+        allow delete: if request.auth != null
+          && request.auth.uid == resource.data.ownerUid;
+        match /chunks/{chunk} {
+          allow read: if true;
+          allow create, update: if request.auth != null
+            && request.auth.uid == request.resource.data.ownerUid;
+          allow delete: if request.auth != null
+            && request.auth.uid == resource.data.ownerUid;
+        }
+      }
+    }
   }
 }
 ```
+
+### Published view links
+
+When a signed-in user picks **Publish view link** in the Share dialog, the app writes a
+read-only snapshot to `public/{shareId}` (chunked document + image bytes) and a registry
+entry to `users/{uid}/publicShares/{shareId}`. The link is an unlisted random id — anyone
+who has it can open the design on any device, and the auto-sync pass keeps mirroring the
+latest saved version until the owner clicks **Unpublish**. Nothing here uses Firebase
+Storage; everything stays in Firestore on the free Spark plan.
 
 ## 3. Configure the deployment
 
