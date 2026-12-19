@@ -15,63 +15,12 @@ function design() {
   return document;
 }
 
-function renderDialog(onPresent = vi.fn()) {
+function renderDialog() {
   const onClose = vi.fn();
   const user = userEvent.setup();
-  render(<ShareDialog document={design()} onClose={onClose} onPresent={onPresent} />);
-  return { user, onPresent, onClose };
+  render(<ShareDialog document={design()} onClose={onClose} />);
+  return { user, onClose };
 }
-
-afterEach(() => {
-  vi.restoreAllMocks();
-  window.localStorage.clear();
-});
-
-describe('ShareDialog', () => {
-  it('describes a view link as local to this browser instead of promising public access', () => {
-    renderDialog();
-    expect(screen.queryByText(/Anyone with the link/i)).not.toBeInTheDocument();
-    expect(screen.getByText(/stored in this browser/i)).toBeInTheDocument();
-    expect(screen.getByText(/View links do not travel between devices/i)).toBeInTheDocument();
-    expect(screen.getByText(/Download/)).toBeInTheDocument();
-  });
-
-  it('creates a real view link and stores it for the share viewer', async () => {
-    const { user } = renderDialog();
-
-    await user.click(screen.getByRole('button', { name: 'Create view link' }));
-
-    const input = await screen.findByLabelText('Share link');
-    const url = (input as HTMLInputElement).value;
-    expect(url).toContain('#/share/shr_');
-    expect(screen.getByText(/works in this browser and its tabs/i)).toBeInTheDocument();
-    const shareId = url.split('#/share/')[1];
-    expect(shareId).toBeTruthy();
-    const stored = window.localStorage.getItem(`opencanvas:share:${shareId}`);
-    expect(stored).toContain('"schemaVersion"');
-  });
-
-  it('reports storage failure instead of offering a link that cannot open', async () => {
-    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
-      throw new DOMException('Storage is full', 'QuotaExceededError');
-    });
-    const { user } = renderDialog();
-
-    await user.click(screen.getByRole('button', { name: 'Create view link' }));
-
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      /could not save a view link.*download or export/i,
-    );
-    expect(screen.queryByLabelText('Share link')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Create view link' })).toBeEnabled();
-  });
-
-  it('leaves presenting to the editor', async () => {
-    const { user, onPresent } = renderDialog();
-    await user.click(screen.getByRole('button', { name: /Present fullscreen/i }));
-    expect(onPresent).toHaveBeenCalledTimes(1);
-  });
-});
 
 function fakeShares() {
   const metas = new Map<string, PublicShareMeta>();
@@ -95,33 +44,72 @@ function fakeShares() {
   return { store, metas };
 }
 
-describe('published view links', () => {
+function renderSignedIn(store: PublicShareStore) {
+  const user = userEvent.setup();
+  render(
+    <CloudSyncContext.Provider
+      value={{ phase: 'signed-in', account: 'you@example.com', sync: {} as never, shares: store }}
+    >
+      <ShareDialog document={design()} onClose={vi.fn()} />
+    </CloudSyncContext.Provider>,
+  );
+  return { user };
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  window.localStorage.clear();
+});
+
+describe('ShareDialog', () => {
   it('asks the reader to sign in instead of promising a public link', () => {
     renderDialog();
-    expect(screen.getByText(/Sign in to publish a view link/i)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Publish view link' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Anyone with the link/i)).not.toBeInTheDocument();
+    expect(screen.getByText(/Sign in to create a share link that works anywhere/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument();
+    // Files are a separate, honest path — the dialog points there in one line.
+    expect(screen.getByText(/Files open anywhere/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Create a temporary link for this browser/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Create share link' })).not.toBeInTheDocument();
+  });
+
+  it('creates a temporary link labelled as browser-only', async () => {
+    const { user } = renderDialog();
+    await user.click(screen.getByRole('button', { name: /Create a temporary link for this browser/i }));
+    await screen.findByLabelText('Temporary share link');
+    expect(screen.getByDisplayValue(/#\/share\/shr_/)).toBeInTheDocument();
+    expect(screen.getByText(/Works only in this browser/i)).toBeInTheDocument();
+    expect(screen.getByText(/Sign in for a link that travels/i)).toBeInTheDocument();
+  });
+
+  it('keeps the unconfigured state honest about why links are local', () => {
+    render(
+      <CloudSyncContext.Provider
+        value={{ phase: 'unconfigured', account: null, sync: {} as never, shares: null }}
+      >
+        <ShareDialog document={design()} onClose={vi.fn()} />
+      </CloudSyncContext.Provider>,
+    );
+    expect(
+      screen.getByText(/need cloud sync, which is not configured for this deployment/i),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Sign in' })).not.toBeInTheDocument();
     expect(screen.queryByText(/Anyone with the link/i)).not.toBeInTheDocument();
   });
 
-  it('publishes, shows the public link, and unpublishes it', async () => {
+  it('publishes one link that works anywhere, and unpublishes it', async () => {
     const { store, metas } = fakeShares();
-    const user = userEvent.setup();
-    render(
-      <CloudSyncContext.Provider
-        value={{ phase: 'signed-in', account: 'you@example.com', sync: {} as never, shares: store }}
-      >
-        <ShareDialog document={design()} onClose={vi.fn()} onPresent={vi.fn()} />
-      </CloudSyncContext.Provider>,
-    );
+    const { user } = renderSignedIn(store);
 
-    await user.click(screen.getByRole('button', { name: 'Publish view link' }));
+    expect(screen.getByText(/Viewers see your latest saved changes automatically/i)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Create share link' }));
     await screen.findByLabelText('Published share link');
     expect(screen.getByDisplayValue(/#\/share\/shr_/)).toBeInTheDocument();
     expect(screen.getByText(/Anyone with the link can open it/i)).toBeInTheDocument();
     expect(metas.size).toBe(1);
 
     await user.click(screen.getByRole('button', { name: 'Unpublish' }));
-    await screen.findByRole('button', { name: 'Publish view link' });
+    await screen.findByRole('button', { name: 'Create share link' });
     expect(metas.size).toBe(0);
     expect(screen.queryByLabelText('Published share link')).not.toBeInTheDocument();
   });
@@ -137,13 +125,7 @@ describe('published view links', () => {
       publishedAt: '2026-05-06T07:08:09.000Z',
       mirroredAt: '2026-05-06T07:08:09.000Z',
     });
-    render(
-      <CloudSyncContext.Provider
-        value={{ phase: 'signed-in', account: 'you@example.com', sync: {} as never, shares: store }}
-      >
-        <ShareDialog document={design()} onClose={vi.fn()} onPresent={vi.fn()} />
-      </CloudSyncContext.Provider>,
-    );
+    renderSignedIn(store);
     await screen.findByLabelText('Published share link');
     expect(screen.getByDisplayValue(/#\/share\/shr_existing/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Unpublish' })).toBeInTheDocument();

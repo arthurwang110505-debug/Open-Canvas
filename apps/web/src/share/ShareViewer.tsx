@@ -101,7 +101,7 @@ export function ShareViewer({ shareId }: { shareId: string }) {
           <h1 className="text-lg font-semibold">Share not found</h1>
           <p className="mt-2 text-sm text-muted-foreground">
             This may be a browser-only link from another device, or its owner may have unpublished
-            it. Ask the owner for a new view link or an exported design file.
+            it. Ask the owner for a new share link or an exported design file.
           </p>
           <Button className="mt-4 rounded-full" onClick={() => navigate({ name: 'dashboard' })}>
             Go to your designs

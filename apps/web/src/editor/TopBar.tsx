@@ -29,9 +29,10 @@ import {
   Sun,
   Undo2,
 } from 'lucide-react';
-import { useState, type KeyboardEvent } from 'react';
+import { useEffect, useState, type KeyboardEvent } from 'react';
 
 import { useEditorActions } from './actions';
+import { useCloudSync } from '../cloud/CloudSyncContext';
 import { CloudSaveStatus } from '../cloud/SyncStatus';
 import { ExportControls } from './ExportControls';
 import { HistoryPanel } from './panels/HistoryPanel';
@@ -225,6 +226,23 @@ export function TopBar({ onOpenPanel, onOpenShortcuts }: TopBarProps) {
   const saveStatus = usePersistenceState((state) => state.status);
   const [showShare, setShowShare] = useState(false);
   const [showPresent, setShowPresent] = useState(false);
+  const shareStore = useCloudSync()?.shares ?? null;
+  const [shareHasLink, setShareHasLink] = useState(false);
+  const shareLive = shareStore ? shareHasLink : false;
+  // A small dot tells the editor at a glance that this design has a live share link.
+  useEffect(() => {
+    if (!shareStore) return undefined;
+    let cancelled = false;
+    void shareStore
+      .listOwned()
+      .then((owned) => {
+        if (!cancelled) setShareHasLink(owned.some((meta) => meta.projectId === document.id));
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [shareStore, document.id, showShare]);
   const [showHistory, setShowHistory] = useState(false);
   const theme = useAppTheme();
 
@@ -325,10 +343,17 @@ export function TopBar({ onOpenPanel, onOpenShortcuts }: TopBarProps) {
           <Button
             size="sm"
             aria-label="Share"
-            className="rounded-full px-2.5 shadow-sm sm:px-3"
+            className="relative rounded-full px-2.5 shadow-sm sm:px-3"
             onClick={() => setShowShare(true)}
           >
             <Share2 className="size-4" /> <span className="hidden sm:inline">Share</span>
+            {shareLive ? (
+              <span
+                aria-hidden="true"
+                title="A share link is live for this design"
+                className="absolute right-1 top-1 size-2 rounded-full bg-success ring-2 ring-background"
+              />
+            ) : null}
           </Button>
           <ExportControls />
           <SaveStatus />
@@ -405,16 +430,7 @@ export function TopBar({ onOpenPanel, onOpenShortcuts }: TopBarProps) {
         </div>
       </header>
       {showHistory ? <HistoryPanel onClose={() => setShowHistory(false)} /> : null}
-      {showShare ? (
-        <ShareDialog
-          document={document}
-          onClose={() => setShowShare(false)}
-          onPresent={() => {
-            setShowShare(false);
-            setShowPresent(true);
-          }}
-        />
-      ) : null}
+      {showShare ? <ShareDialog document={document} onClose={() => setShowShare(false)} /> : null}
       {showPresent ? (
         <PresentMode
           document={document}

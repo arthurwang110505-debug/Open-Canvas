@@ -1,4 +1,4 @@
-import { CANVAS_PRESETS } from '@opencanvas/document';
+import { CANVAS_PRESETS, type DesignDocument } from '@opencanvas/document';
 import type {
   ProjectFolder,
   ProjectOrganizationSnapshot,
@@ -40,6 +40,7 @@ import { CreateDesignDialog } from './CreateDesignDialog';
 import { FolderDialog } from './FolderDialog';
 import { HomeHero } from './HomeHero';
 import { HomeSidebar, type DashboardView } from './HomeSidebar';
+import { ShareDialog } from '../share/ShareDialog';
 import { ProjectCard } from './ProjectCard';
 import { ProjectThumbnail } from './ProjectThumbnail';
 import { exportProjectFile, importProjectFile } from './projectFiles';
@@ -105,6 +106,7 @@ export function Dashboard() {
   const [showCloud, setShowCloud] = useState(false);
   const [folderDialog, setFolderDialog] = useState<{ id?: string; name?: string } | null>(null);
   const [previewTemplateId, setPreviewTemplateId] = useState<string | null>(null);
+  const [shareDocument, setShareDocument] = useState<DesignDocument | null>(null);
   const fileInput = useRef<HTMLInputElement | null>(null);
 
   const applyListResult = useCallback(
@@ -350,6 +352,18 @@ export function Dashboard() {
   };
 
   /** Writes the project to a `.opencanvas` file and hands it to the browser to download. */
+  const onShare = async (projectId: string) => {
+    setBusy(`share:${projectId}`);
+    setActionError(null);
+    const loaded = await store.load(projectId);
+    setBusy(null);
+    if (!loaded.ok) {
+      setActionError(`This design could not be opened for sharing: ${loaded.error.message}`);
+      return;
+    }
+    setShareDocument(loaded.value);
+  };
+
   const onExportFile = async (projectId: string, name: string) => {
     setBusy(`export:${projectId}`);
     setActionError(null);
@@ -465,6 +479,7 @@ export function Dashboard() {
             onRename={onRename}
             onDuplicate={(projectId) => void onDuplicate(projectId)}
             onExport={(projectId, name) => void onExportFile(projectId, name)}
+            onShare={(projectId) => void onShare(projectId)}
             onDelete={onDelete}
           />
         );
@@ -967,6 +982,13 @@ export function Dashboard() {
           local={store}
           onClose={() => setShowCloud(false)}
           onSynced={() => void refresh()}
+        />
+      ) : null}
+      {shareDocument ? (
+        <ShareDialog
+          document={shareDocument}
+          assets={store.assetBlobStore(shareDocument.id)}
+          onClose={() => setShareDocument(null)}
         />
       ) : null}
       {previewTemplateId ? (
