@@ -29,10 +29,12 @@ import {
   Sun,
   Undo2,
 } from 'lucide-react';
-import { useState, type KeyboardEvent } from 'react';
+import { useEffect, useState, type KeyboardEvent } from 'react';
 
 import { useEditorActions } from './actions';
-import { CloudSaveStatus } from '../cloud/SyncStatus';
+import { useCloudSync } from '../cloud/CloudSyncContext';
+import { rememberLoginNext } from '../cloud/loginReturn';
+import { cloudStatusInfo } from '../cloud/SyncStatus';
 import { ExportControls } from './ExportControls';
 import { HistoryPanel } from './panels/HistoryPanel';
 import { useCanvasController, useEditor, usePersistenceState, useSnappingEnabled } from './hooks';
@@ -152,6 +154,8 @@ function SaveStatus() {
   const lastSavedAt = usePersistenceState((state) => state.lastSavedAt);
   const errorMessage = usePersistenceState((state) => state.errorMessage);
   const saveNow = usePersistenceState((state) => state.saveNow);
+  const cloud = useCloudSync();
+  const cloudInfo = cloudStatusInfo(cloud);
 
   let label: string;
   let title: string;
@@ -175,34 +179,67 @@ function SaveStatus() {
     title = 'Nothing to save yet.';
   }
 
+  // One pill for the whole save story: local saving leads, cloud appends a short suffix
+  // once the local state has settled, and the honest detail sentences live in the tooltip.
+  const settled = label === 'All changes saved' || label === 'No unsaved changes';
+  const combinedLabel = settled && cloudInfo ? `${label} · ${cloudInfo.suffix}` : label;
+  const combinedTitle = cloudInfo ? `${title} ${cloudInfo.title}` : title;
+  const signIn = cloudInfo?.action === 'sign-in';
+
   const Icon =
     status === 'saving'
       ? LoaderCircle
       : status === 'error' || (dirty && status === 'disabled')
         ? CloudOff
         : CloudCheck;
+  const pill = (
+    <div className="flex items-center gap-1.5" title={combinedTitle}>
+      <span
+        role="status"
+        aria-live="polite"
+        aria-label={combinedLabel}
+        className={`flex items-center gap-1.5 text-xs ${status === 'error' ? 'text-destructive' : 'text-muted-foreground'}`}
+      >
+        <Icon
+          aria-hidden="true"
+          className={`size-4 ${status === 'saving' ? 'animate-spin' : ''}`}
+        />
+        <span className="hidden min-[1400px]:inline">{combinedLabel}</span>
+      </span>
+      {status === 'error' ? (
+        <Button variant="outline" size="sm" aria-label="Save now" onClick={() => void saveNow()}>
+          Retry
+        </Button>
+      ) : null}
+      {cloudInfo?.action === 'retry' && cloud ? (
+        <Button
+          variant="outline"
+          size="sm"
+          aria-label="Retry cloud sync"
+          onClick={() => void cloud.sync.syncNow()}
+        >
+          Retry
+        </Button>
+      ) : null}
+    </div>
+  );
   return (
     <div className="flex shrink-0 items-center gap-2.5">
-      <div className="flex items-center gap-1.5" title={title}>
-        <span
-          role="status"
-          aria-live="polite"
-          aria-label={label}
-          className={`flex items-center gap-1.5 text-xs ${status === 'error' ? 'text-destructive' : 'text-muted-foreground'}`}
+      {signIn ? (
+        <button
+          type="button"
+          className="rounded-md text-left outline-none hover:opacity-80 focus-visible:ring-2 focus-visible:ring-ring"
+          title={combinedTitle}
+          onClick={() => {
+            rememberLoginNext(window.location.hash);
+            navigate({ name: 'login' });
+          }}
         >
-          <Icon
-            aria-hidden="true"
-            className={`size-4 ${status === 'saving' ? 'animate-spin' : ''}`}
-          />
-          <span className="hidden min-[1400px]:inline">{label}</span>
-        </span>
-        {status === 'error' ? (
-          <Button variant="outline" size="sm" aria-label="Save now" onClick={() => void saveNow()}>
-            Retry
-          </Button>
-        ) : null}
-      </div>
-      <CloudSaveStatus />
+          {pill}
+        </button>
+      ) : (
+        pill
+      )}
     </div>
   );
 }
@@ -225,6 +262,23 @@ export function TopBar({ onOpenPanel, onOpenShortcuts }: TopBarProps) {
   const saveStatus = usePersistenceState((state) => state.status);
   const [showShare, setShowShare] = useState(false);
   const [showPresent, setShowPresent] = useState(false);
+  const shareStore = useCloudSync()?.shares ?? null;
+  const [shareHasLink, setShareHasLink] = useState(false);
+  const shareLive = shareStore ? shareHasLink : false;
+  // A small dot tells the editor at a glance that this design has a live share link.
+  useEffect(() => {
+    if (!shareStore) return undefined;
+    let cancelled = false;
+    void shareStore
+      .listOwned()
+      .then((owned) => {
+        if (!cancelled) setShareHasLink(owned.some((meta) => meta.projectId === document.id));
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [shareStore, document.id, showShare]);
   const [showHistory, setShowHistory] = useState(false);
   const theme = useAppTheme();
 
@@ -307,7 +361,7 @@ export function TopBar({ onOpenPanel, onOpenShortcuts }: TopBarProps) {
               size="icon-sm"
               aria-label="Open history"
               onClick={() => setShowHistory(true)}
-              className="hidden xl:inline-flex"
+              className="hidden lg:inline-flex"
             >
               <History />
             </Button>
@@ -325,10 +379,17 @@ export function TopBar({ onOpenPanel, onOpenShortcuts }: TopBarProps) {
           <Button
             size="sm"
             aria-label="Share"
-            className="rounded-full px-2.5 shadow-sm sm:px-3"
+            className="relative rounded-full px-2.5 shadow-sm sm:px-3"
             onClick={() => setShowShare(true)}
           >
             <Share2 className="size-4" /> <span className="hidden sm:inline">Share</span>
+            {shareLive ? (
+              <span
+                aria-hidden="true"
+                title="A share link is live for this design"
+                className="absolute right-1 top-1 size-2 rounded-full bg-success ring-2 ring-background"
+              />
+            ) : null}
           </Button>
           <ExportControls />
           <SaveStatus />
@@ -405,16 +466,7 @@ export function TopBar({ onOpenPanel, onOpenShortcuts }: TopBarProps) {
         </div>
       </header>
       {showHistory ? <HistoryPanel onClose={() => setShowHistory(false)} /> : null}
-      {showShare ? (
-        <ShareDialog
-          document={document}
-          onClose={() => setShowShare(false)}
-          onPresent={() => {
-            setShowShare(false);
-            setShowPresent(true);
-          }}
-        />
-      ) : null}
+      {showShare ? <ShareDialog document={document} onClose={() => setShowShare(false)} /> : null}
       {showPresent ? (
         <PresentMode
           document={document}

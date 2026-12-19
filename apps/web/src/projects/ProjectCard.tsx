@@ -10,7 +10,7 @@ import {
   MenuSeparator,
   MenuTrigger,
 } from '@opencanvas/ui';
-import { Copy, Download, FolderInput, MoreHorizontal, Pencil, Star, Trash2, X } from 'lucide-react';
+import { Copy, Download, FolderInput, MoreHorizontal, Pencil, Share2, Star, Trash2, X } from 'lucide-react';
 import { useState, type KeyboardEvent } from 'react';
 
 import { ProjectThumbnail } from './ProjectThumbnail';
@@ -27,6 +27,8 @@ interface ProjectCardProps {
   onMove: (projectId: string, folderId: string | null) => void;
   onRename: (projectId: string, name: string) => Promise<boolean>;
   onDuplicate: (projectId: string) => void;
+  /** Opens the share dialog for this design; omit where sharing is not offered. */
+  onShare?: (projectId: string) => void;
   onExport: (projectId: string, name: string) => void;
   onDelete: (projectId: string) => Promise<boolean>;
 }
@@ -42,6 +44,7 @@ export function ProjectCard({
   onMove,
   onRename,
   onDuplicate,
+  onShare,
   onExport,
   onDelete,
 }: ProjectCardProps) {
@@ -182,6 +185,18 @@ export function ProjectCard({
           >
             <Download className="size-3.5" /> Export
           </Button>
+          {onShare ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-label={`Share ${project.name}`}
+              disabled={busy}
+              onClick={() => onShare(project.id)}
+              className="h-7 rounded-md px-2.5 text-xs"
+            >
+              <Share2 className="size-3.5" /> Share
+            </Button>
+          ) : null}
           <div className="ml-auto flex items-center gap-1">
             {confirmDelete ? (
               <>
