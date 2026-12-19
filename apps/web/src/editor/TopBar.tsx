@@ -361,7 +361,7 @@ export function TopBar({ onOpenPanel, onOpenShortcuts }: TopBarProps) {
               size="icon-sm"
               aria-label="Open history"
               onClick={() => setShowHistory(true)}
-              className="hidden xl:inline-flex"
+              className="hidden lg:inline-flex"
             >
               <History />
             </Button>

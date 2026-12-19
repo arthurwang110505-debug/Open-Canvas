@@ -890,7 +890,7 @@ export function Dashboard() {
                   <EmptyState
                     icon={<Folder />}
                     title="No designs yet"
-                    description="Start with a custom canvas or explore an editable template."
+                    description="Start with a custom canvas or explore an editable template. Your work is saved on this device — signing in adds cloud sync and share links."
                     className="px-6 py-12"
                     action={
                       // The copy offered two routes but the panel only had one button. A

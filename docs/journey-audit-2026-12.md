@@ -1,5 +1,8 @@
 # Journey audit — where the flow feels awkward (2026-12)
 
+**Status: the fixes below landed 2026-12-12** (share redesign, save-status pill, seam
+polish) — this document remains the record of why.
+
 Source: a walk of the six journey paths against the code, following the report that the
 share flow is the worst offender but the whole journey feels stitched together. Each seam
 lists the fix that Phase 1–3 of the share-first journey pass implements; this document is
