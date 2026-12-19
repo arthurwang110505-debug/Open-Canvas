@@ -1,71 +1,71 @@
-import { fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
-import { CloudSyncProvider } from './CloudSyncProvider';
-import { CloudSaveStatus } from './SyncStatus';
-import type { AutoSyncApi } from './useAutoSync';
-import type { CloudPhase } from './useCloudConnection';
+import type { CloudSyncInfo } from './CloudSyncContext';
+import { cloudStatusInfo } from './SyncStatus';
 
-function syncApi(overrides: Partial<AutoSyncApi> = {}): AutoSyncApi {
+function sync(
+  over: Partial<{ status: string; lastSyncedAt: number | null; lastError: string | null }> = {},
+): CloudSyncInfo {
   return {
-    status: 'idle',
-    lastSyncedAt: null,
-    lastError: null,
-    syncNow: () => undefined,
-    ...overrides,
+    phase: 'signed-in',
+    account: 'you@example.com',
+    sync: {
+      status: over.status ?? 'idle',
+      lastSyncedAt: over.lastSyncedAt ?? null,
+      lastError: over.lastError ?? null,
+      syncNow: () => undefined,
+    } as never,
   };
 }
 
-function renderStatus(phase: CloudPhase, sync: AutoSyncApi = syncApi()) {
-  return render(
-    <CloudSyncProvider value={{ phase, account: 'me@example.com', sync }}>
-      <CloudSaveStatus now={() => 1_700_000_100_000} />
-    </CloudSyncProvider>,
-  );
+function signedOut(): CloudSyncInfo {
+  return { phase: 'signed-out', account: null, sync: {} as never };
 }
 
-describe('CloudSaveStatus', () => {
-  afterEach(() => {
-    window.location.hash = '';
-    sessionStorage.clear();
+describe('cloudStatusInfo', () => {
+  it('stays invisible without a cloud (local status stands alone)', () => {
+    expect(cloudStatusInfo(null)).toBeNull();
+    expect(cloudStatusInfo({ phase: 'unconfigured', account: null, sync: {} as never })).toBeNull();
+    expect(cloudStatusInfo({ phase: 'starting', account: null, sync: {} as never })).toBeNull();
   });
 
-  it('offers sign-in with a return path while signed out', () => {
-    window.location.hash = '#/design/doc_a';
-    renderStatus('signed-out');
-    expect(screen.getByText('Sign in to sync')).toBeTruthy();
-
-    fireEvent.click(screen.getByText('Sign in to sync'));
-    expect(window.location.hash).toBe('#/login');
-    expect(sessionStorage.getItem('oc:login-next')).toBe('#/design/doc_a');
+  it('asks for sign-in with the honest sentence and an action', () => {
+    const info = cloudStatusInfo(signedOut())!;
+    expect(info.suffix).toBe('sign in to sync');
+    expect(info.title).toBe(
+      'Sign in to turn on cloud sync. Until then, your designs stay saved on this device.',
+    );
+    expect(info.action).toBe('sign-in');
   });
 
-  it('shows nothing when the deployment has no cloud', () => {
-    const { container } = renderStatus('unconfigured');
-    expect(container.textContent).toBe('');
-  });
+  it('describes syncing, paused, offline, and synced states honestly', () => {
+    const syncing = cloudStatusInfo(sync({ status: 'syncing' }))!;
+    expect(syncing.suffix).toBe('syncing…');
+    expect(syncing.action).toBeNull();
 
-  it('reports an in-flight sync', () => {
-    renderStatus('signed-in', syncApi({ status: 'syncing' }));
-    expect(screen.getByText('Syncing to cloud…')).toBeTruthy();
-  });
+    const paused = cloudStatusInfo(
+      sync({ status: 'error', lastError: 'The network cut out.' }),
+    )!;
+    expect(paused.suffix).toBe('sync paused');
+    expect(paused.title).toBe('The network cut out.');
+    expect(paused.action).toBe('retry');
 
-  it('reports the last successful sync', () => {
-    renderStatus('signed-in', syncApi({ status: 'idle', lastSyncedAt: 1_700_000_000_000 }));
-    expect(screen.getByText(/Saved to cloud/)).toBeTruthy();
-  });
+    const offline = cloudStatusInfo(sync({ status: 'offline' }))!;
+    expect(offline.suffix).toBe('offline');
+    expect(offline.title).toBe(
+      'You are offline. Sync resumes when the connection is back; local saving continues.',
+    );
+    expect(offline.action).toBeNull();
 
-  it('offers a retry with the failure reason when paused', () => {
-    const retry = vi.fn();
-    renderStatus('signed-in', syncApi({ status: 'error', lastError: 'boom', syncNow: retry }));
-    const paused = screen.getByText('Sync paused — retry');
-    expect(paused.getAttribute('title')).toBe('boom');
-    fireEvent.click(paused);
-    expect(retry).toHaveBeenCalled();
-  });
+    const synced = cloudStatusInfo(
+      sync({ status: 'idle', lastSyncedAt: Date.parse('2026-12-12T10:00:00.000Z') }),
+      Date.parse('2026-12-12T10:05:00.000Z'),
+    )!;
+    expect(synced.suffix).toBe('synced');
+    expect(synced.title).toContain('Last cloud sync at');
+    expect(synced.action).toBeNull();
 
-  it('says offline saves stay local', () => {
-    renderStatus('signed-in', syncApi({ status: 'offline' }));
-    expect(screen.getByText(/Offline — saves stay on this device/)).toBeTruthy();
+    const on = cloudStatusInfo(sync({ status: 'idle' }))!;
+    expect(on.title).toBe('Cloud sync is on.');
   });
 });

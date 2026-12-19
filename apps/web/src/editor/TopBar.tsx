@@ -33,7 +33,8 @@ import { useEffect, useState, type KeyboardEvent } from 'react';
 
 import { useEditorActions } from './actions';
 import { useCloudSync } from '../cloud/CloudSyncContext';
-import { CloudSaveStatus } from '../cloud/SyncStatus';
+import { rememberLoginNext } from '../cloud/loginReturn';
+import { cloudStatusInfo } from '../cloud/SyncStatus';
 import { ExportControls } from './ExportControls';
 import { HistoryPanel } from './panels/HistoryPanel';
 import { useCanvasController, useEditor, usePersistenceState, useSnappingEnabled } from './hooks';
@@ -153,6 +154,8 @@ function SaveStatus() {
   const lastSavedAt = usePersistenceState((state) => state.lastSavedAt);
   const errorMessage = usePersistenceState((state) => state.errorMessage);
   const saveNow = usePersistenceState((state) => state.saveNow);
+  const cloud = useCloudSync();
+  const cloudInfo = cloudStatusInfo(cloud);
 
   let label: string;
   let title: string;
@@ -176,34 +179,67 @@ function SaveStatus() {
     title = 'Nothing to save yet.';
   }
 
+  // One pill for the whole save story: local saving leads, cloud appends a short suffix
+  // once the local state has settled, and the honest detail sentences live in the tooltip.
+  const settled = label === 'All changes saved' || label === 'No unsaved changes';
+  const combinedLabel = settled && cloudInfo ? `${label} · ${cloudInfo.suffix}` : label;
+  const combinedTitle = cloudInfo ? `${title} ${cloudInfo.title}` : title;
+  const signIn = cloudInfo?.action === 'sign-in';
+
   const Icon =
     status === 'saving'
       ? LoaderCircle
       : status === 'error' || (dirty && status === 'disabled')
         ? CloudOff
         : CloudCheck;
+  const pill = (
+    <div className="flex items-center gap-1.5" title={combinedTitle}>
+      <span
+        role="status"
+        aria-live="polite"
+        aria-label={combinedLabel}
+        className={`flex items-center gap-1.5 text-xs ${status === 'error' ? 'text-destructive' : 'text-muted-foreground'}`}
+      >
+        <Icon
+          aria-hidden="true"
+          className={`size-4 ${status === 'saving' ? 'animate-spin' : ''}`}
+        />
+        <span className="hidden min-[1400px]:inline">{combinedLabel}</span>
+      </span>
+      {status === 'error' ? (
+        <Button variant="outline" size="sm" aria-label="Save now" onClick={() => void saveNow()}>
+          Retry
+        </Button>
+      ) : null}
+      {cloudInfo?.action === 'retry' && cloud ? (
+        <Button
+          variant="outline"
+          size="sm"
+          aria-label="Retry cloud sync"
+          onClick={() => void cloud.sync.syncNow()}
+        >
+          Retry
+        </Button>
+      ) : null}
+    </div>
+  );
   return (
     <div className="flex shrink-0 items-center gap-2.5">
-      <div className="flex items-center gap-1.5" title={title}>
-        <span
-          role="status"
-          aria-live="polite"
-          aria-label={label}
-          className={`flex items-center gap-1.5 text-xs ${status === 'error' ? 'text-destructive' : 'text-muted-foreground'}`}
+      {signIn ? (
+        <button
+          type="button"
+          className="rounded-md text-left outline-none hover:opacity-80 focus-visible:ring-2 focus-visible:ring-ring"
+          title={combinedTitle}
+          onClick={() => {
+            rememberLoginNext(window.location.hash);
+            navigate({ name: 'login' });
+          }}
         >
-          <Icon
-            aria-hidden="true"
-            className={`size-4 ${status === 'saving' ? 'animate-spin' : ''}`}
-          />
-          <span className="hidden min-[1400px]:inline">{label}</span>
-        </span>
-        {status === 'error' ? (
-          <Button variant="outline" size="sm" aria-label="Save now" onClick={() => void saveNow()}>
-            Retry
-          </Button>
-        ) : null}
-      </div>
-      <CloudSaveStatus />
+          {pill}
+        </button>
+      ) : (
+        pill
+      )}
     </div>
   );
 }

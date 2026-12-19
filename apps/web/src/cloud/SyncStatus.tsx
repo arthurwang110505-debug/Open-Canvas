@@ -1,8 +1,18 @@
-import { CloudCheck, CloudOff, LoaderCircle, TriangleAlert } from 'lucide-react';
+import type { CloudSyncInfo } from './CloudSyncContext';
 
-import { navigate } from '../router';
-import { useCloudSync } from './CloudSyncContext';
-import { rememberLoginNext } from './loginReturn';
+/**
+ * The cloud half of the editor's save status, as data. The editor's single status pill
+ * combines this with local saving; the honest detail sentences live in the pill's tooltip.
+ * Local saving status is shown separately and never depends on any of this.
+ */
+export interface CloudStatusInfo {
+  /** Short phrase appended to the settled local status ('synced', 'offline', …). */
+  suffix: string;
+  /** The honest detail sentence, shown as the pill tooltip. */
+  title: string;
+  /** `sign-in` navigates to login (with a return path); `retry` re-runs the sync now. */
+  action: 'sign-in' | 'retry' | null;
+}
 
 function relativeTime(at: number, now: number): string {
   const seconds = Math.max(0, Math.round((now - at) / 1000));
@@ -12,75 +22,49 @@ function relativeTime(at: number, now: number): string {
   return `${Math.round(minutes / 60)} h ago`;
 }
 
-/**
- * The cloud half of the editor's save status: "Sign in to sync" while signed out (with a
- * return path back to this page), then honest auto-sync status — syncing, saved, offline,
- * or paused with a retry. Local saving status is shown separately and never depends on
- * any of this.
- */
-export function CloudSaveStatus({ now = () => Date.now() }: { now?: () => number }) {
-  const cloud = useCloudSync();
+export function cloudStatusInfo(
+  cloud: CloudSyncInfo | null,
+  nowMs: number = Date.now(),
+): CloudStatusInfo | null {
   if (!cloud || cloud.phase === 'idle' || cloud.phase === 'starting' || cloud.phase === 'unconfigured') {
     return null;
   }
 
   if (cloud.phase === 'signed-out') {
-    return (
-      <button
-        type="button"
-        className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
-        title="Sign in to turn on cloud sync. Until then, your designs stay saved on this device."
-        onClick={() => {
-          rememberLoginNext(window.location.hash);
-          navigate({ name: 'login' });
-        }}
-      >
-        <CloudOff className="size-3.5" aria-hidden="true" />
-        Sign in to sync
-      </button>
-    );
+    return {
+      suffix: 'sign in to sync',
+      title: 'Sign in to turn on cloud sync. Until then, your designs stay saved on this device.',
+      action: 'sign-in',
+    };
   }
 
-  const { status, lastSyncedAt, lastError, syncNow } = cloud.sync;
+  const { status, lastSyncedAt, lastError } = cloud.sync;
   if (status === 'syncing') {
-    return (
-      <span className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
-        <LoaderCircle className="size-3.5 animate-spin" aria-hidden="true" />
-        Syncing to cloud…
-      </span>
-    );
+    return {
+      suffix: 'syncing…',
+      title: 'Changes are also being written to your cloud account.',
+      action: null,
+    };
   }
   if (status === 'error') {
-    return (
-      <button
-        type="button"
-        className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground"
-        title={lastError ?? 'Cloud sync paused.'}
-        onClick={syncNow}
-      >
-        <TriangleAlert className="size-3.5" aria-hidden="true" />
-        Sync paused — retry
-      </button>
-    );
+    return {
+      suffix: 'sync paused',
+      title: lastError ?? 'Cloud sync paused.',
+      action: 'retry',
+    };
   }
   if (status === 'offline') {
-    return (
-      <span
-        className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground"
-        title="You are offline. Sync resumes when the connection is back; local saving continues."
-      >
-        <CloudOff className="size-3.5" aria-hidden="true" />
-        Offline — saves stay on this device
-      </span>
-    );
+    return {
+      suffix: 'offline',
+      title: 'You are offline. Sync resumes when the connection is back; local saving continues.',
+      action: null,
+    };
   }
-  return (
-    <span
-      className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground"
-      title={lastSyncedAt ? `Last cloud sync at ${new Date(lastSyncedAt).toLocaleTimeString()}` : 'Cloud sync is on.'}
-    >
-      <CloudCheck className="size-3.5" aria-hidden="true" />
-      {lastSyncedAt ? `Saved to cloud ${relativeTime(lastSyncedAt, now())}` : 'Cloud sync on'}
-    </span>
-  );
+  return {
+    suffix: 'synced',
+    title: lastSyncedAt
+      ? `Last cloud sync at ${new Date(lastSyncedAt).toLocaleTimeString()} (${relativeTime(lastSyncedAt, nowMs)}).`
+      : 'Cloud sync is on.',
+    action: null,
+  };
 }
