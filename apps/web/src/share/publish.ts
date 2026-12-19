@@ -52,11 +52,33 @@ export interface PublishError {
   cause?: unknown;
 }
 
+/**
+ * Recognises the failures we can act on and says something true about each. The generic
+ * "check your connection" line is reserved for actual network trouble — a rules denial is
+ * a deployment configuration problem, and the message must say so.
+ */
+export function publishErrorMessage(cause: unknown): string {
+  const detail = cause instanceof Error ? cause.message : String(cause);
+  const code =
+    typeof cause === 'object' && cause !== null && 'code' in cause
+      ? String((cause as { code: unknown }).code)
+      : '';
+  if (code.includes('permission-denied') || /insufficient permissions/i.test(detail)) {
+    return 'Publishing is not enabled on this deployment yet: the cloud project\u2019s security rules need the published-links block from docs/firebase-setup.md (Firebase console \u2192 Firestore \u2192 Rules). Nothing was published; your design is safe.';
+  }
+  if (code.includes('unauthenticated') || /no firebase user|session/i.test(detail)) {
+    return 'Your session expired before the link could be published. Sign in again and retry — your design is safe.';
+  }
+  if (code.includes('unavailable') || /network|offline|fetch|connection/i.test(detail)) {
+    return 'The view link could not be published right now. Check your connection and try again — your design is safe.';
+  }
+  return `The view link could not be published right now (${detail}). Nothing was published; your design is safe.`;
+}
+
 function publishError(cause: unknown): PublishError {
   return {
     code: 'publish-failed',
-    message:
-      'The view link could not be published right now. Check your connection and try again — your design is safe.',
+    message: publishErrorMessage(cause),
     cause,
   };
 }

@@ -6,6 +6,7 @@ import {
   loadShareForViewer,
   publicAssetReader,
   publishShare,
+  publishErrorMessage,
   refreshShare,
   unpublishShare,
   type PublicShareDraft,
@@ -163,5 +164,36 @@ describe('unpublish and read-only access', () => {
     const reader = publicAssetReader(store, 'shr_x');
     await expect(reader.put('a', new Blob([]))).rejects.toThrow(/read-only/);
     await expect(reader.delete('a')).rejects.toThrow(/read-only/);
+  });
+});
+
+describe('publishErrorMessage', () => {
+  it('calls out outdated security rules instead of blaming the connection', () => {
+    const denied = Object.assign(new Error('Missing or insufficient permissions.'), {
+      code: 'permission-denied',
+    });
+    expect(publishErrorMessage(denied)).toContain('security rules');
+    expect(publishErrorMessage(denied)).toContain('firebase-setup.md');
+    expect(publishErrorMessage(denied)).not.toContain('connection');
+    expect(publishErrorMessage(new Error('PERMISSION_DENIED: Missing or insufficient permissions.'))).toContain(
+      'security rules',
+    );
+  });
+
+  it('separates expired sessions and network trouble', () => {
+    const expired = Object.assign(new Error('No Firebase user is signed in.'), {
+      code: 'unauthenticated',
+    });
+    expect(publishErrorMessage(expired)).toContain('Sign in again');
+
+    const offline = Object.assign(new Error('Failed to fetch'), { code: 'unavailable' });
+    expect(publishErrorMessage(offline)).toContain('Check your connection');
+  });
+
+  it('keeps unknown failures honest and includes the detail', () => {
+    expect(publishErrorMessage(new Error('quota exceeded somehow'))).toContain(
+      'quota exceeded somehow',
+    );
+    expect(publishErrorMessage(new Error('quota exceeded somehow'))).toContain('Nothing was published');
   });
 });
